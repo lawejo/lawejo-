@@ -17,6 +17,12 @@ function toSeconds(raw: string): number {
   return parts.reduce((total, part) => total * 60 + part, 0);
 }
 
+// Taltastaturet på mobilen har intet kolon, så kolonerne sættes ind, mens man taster: 458 → 4:58.
+function withColons(value: string): string {
+  const digits = value.replace(/\D/g, "").slice(0, 6);
+  return digits.length < 3 ? digits : normalizeTime(digits);
+}
+
 function format(seconds: number): string {
   const s = Math.round(seconds);
   const h = Math.floor(s / 3600);
@@ -65,12 +71,12 @@ export function PaceCalculator() {
         {mode === "pace" ? (
           <label className="full">
             Tid
-            <input value={time} onChange={(e) => setTime(e.target.value)} inputMode="numeric" placeholder="1:45:00" />
+            <input value={time} onChange={(e) => setTime(withColons(e.target.value))} inputMode="numeric" placeholder="1:45:00" />
           </label>
         ) : (
           <label className="full">
             Pace (min/km)
-            <input value={pace} onChange={(e) => setPace(e.target.value)} inputMode="numeric" placeholder="5:00" />
+            <input value={pace} onChange={(e) => setPace(withColons(e.target.value))} inputMode="numeric" placeholder="5:00" />
           </label>
         )}
       </form>
@@ -88,7 +94,7 @@ export function PaceCalculator() {
         {kmh ? `${kmh.toLocaleString("da-DK", { maximumFractionDigits: 1 })} km/t` : ""}
         {mode === "time" && km > 0 && paceSeconds > 0 && ` · ${format(paceSeconds)}/km over ${distance} km`}
       </p>
-      <p className="muted">Tid og pace kan skrives som 1:45:00, 45:00 eller bare 4500.</p>
+      <p className="muted">Skriv bare tallene, fx 14500 eller 458. Kolonerne kommer af sig selv.</p>
     </section>
   );
 }
