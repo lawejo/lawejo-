@@ -18,8 +18,9 @@ function toSeconds(raw: string): number {
 }
 
 // Taltastaturet på mobilen har intet kolon, så kolonerne sættes ind, mens man taster: 458 → 4:58.
-function withColons(value: string): string {
-  const digits = value.replace(/\D/g, "").slice(0, 6);
+// Tid kan have timer (t:mm:ss, 6 cifre), pace har kun minutter og sekunder (mm:ss, 4 cifre).
+function withColons(value: string, maxDigits: number): string {
+  const digits = value.replace(/\D/g, "").slice(0, maxDigits);
   return digits.length < 3 ? digits : normalizeTime(digits);
 }
 
@@ -71,12 +72,12 @@ export function PaceCalculator() {
         {mode === "pace" ? (
           <label className="full">
             Tid
-            <input value={time} onChange={(e) => setTime(withColons(e.target.value))} inputMode="numeric" placeholder="1:45:00" />
+            <input value={time} onChange={(e) => setTime(withColons(e.target.value, 6))} inputMode="numeric" placeholder="1:45:00" />
           </label>
         ) : (
           <label className="full">
             Pace (min/km)
-            <input value={pace} onChange={(e) => setPace(withColons(e.target.value))} inputMode="numeric" placeholder="5:00" />
+            <input value={pace} onChange={(e) => setPace(withColons(e.target.value, 4))} inputMode="numeric" placeholder="5:00" />
           </label>
         )}
       </form>
