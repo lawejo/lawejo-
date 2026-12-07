@@ -64,6 +64,8 @@ function ExerciseItem({ exercise, session, today, entries }: ExerciseItemProps) 
   const logged = entries.filter((entry) => entry.date === today);
   // Seneste gang før i dag – det er den, progressionsreglen (3×8 rent) skal sammenlignes med.
   const last = entries.find((entry) => entry.date < today);
+  // Opvarmning og mobilitet har ingen reps – de skal bare krydses af.
+  const checkOnly = exercise.type === "Opvarmning" || exercise.type === "Mobilitet";
 
   return (
     <details className={`card exercise ${logged.length ? "today" : ""}`}>
@@ -89,24 +91,30 @@ function ExerciseItem({ exercise, session, today, entries }: ExerciseItemProps) 
         <p key={i}>✓ I dag: {entry.sets}</p>
       ))}
 
-      <ActionForm action={logExercise.bind(null, exercise.id, session)} label="Log">
-        <label>
-          Sæt × reps / s
-          <input name="sets" placeholder="8/8/7" required />
-        </label>
-        <label>
-          RIR
-          <input name="rir" inputMode="numeric" />
-        </label>
-        <label className="full">
-          Variation
-          <input name="variation" defaultValue={exercise.variation} />
-        </label>
-        <label className="full">
-          Note
-          <input name="note" />
-        </label>
-      </ActionForm>
+      {checkOnly ? (
+        <ActionForm action={logExercise.bind(null, exercise.id, session)} label="Udført">
+          <input type="hidden" name="sets" value="Udført" />
+        </ActionForm>
+      ) : (
+        <ActionForm action={logExercise.bind(null, exercise.id, session)} label="Log">
+          <label>
+            Sæt × reps / s
+            <input name="sets" placeholder="8/8/7" required />
+          </label>
+          <label>
+            RIR
+            <input name="rir" inputMode="numeric" />
+          </label>
+          <label className="full">
+            Variation
+            <input name="variation" defaultValue={exercise.variation} />
+          </label>
+          <label className="full">
+            Note
+            <input name="note" />
+          </label>
+        </ActionForm>
+      )}
     </details>
   );
 }
