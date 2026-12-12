@@ -6,7 +6,7 @@ export const EXERCISES_DATA_SOURCE = "fb6c6c6e-749f-4f83-a733-3fcad60bec1b";
 export const LOG_DATA_SOURCE = "cd48e940-16db-4ba1-be19-50e0f20794ab";
 
 // Sæt datoen for uge 1, når programmet starter (efter testen i uge 0).
-export const PROGRAM_START: string | null = null;
+export const PROGRAM_START: string | null = "2026-11-30";
 
 export const SESSIONS = [
   { key: "A", name: "A – Man" },
