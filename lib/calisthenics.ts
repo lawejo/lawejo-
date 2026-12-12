@@ -31,6 +31,9 @@ export type LogEntry = {
   exerciseIds: string[];
   sets: string;
   date: string;
+  session: string;
+  area: string;
+  ringHeight: number | null;
 };
 
 export async function getExercises(session: string): Promise<Exercise[]> {
@@ -68,19 +71,22 @@ export async function getRecentLog(): Promise<LogEntry[]> {
     exerciseIds: readRelationIds(p["Øvelse"]),
     sets: readText(p["Sæt × reps / s"]),
     date: readDate(p["Dato"]),
+    session: readSelect(p["Pas"]),
+    area: readSelect(p["Område"]),
+    ringHeight: readNumber(p["Ringhøjde"]),
   }));
 }
 
-// Pas på selve træningsdagene (man/ons/fre), ellers null.
-export function sessionOn(isoDate: string) {
-  const day = new Date(`${isoDate}T12:00:00`).getDay();
-  return SESSIONS.find((_, i) => [1, 3, 5][i] === day) ?? null;
+// Pasene følger ikke ugedagene: har du logget i dag, er det dagens pas,
+// ellers er det passet efter det, du sidst lavede (A → B → C → A).
+export function nextSession(log: LogEntry[], today: string) {
+  const last = log.find((entry) => SESSIONS.some((s) => s.name === entry.session));
+  const index = SESSIONS.findIndex((s) => s.name === last?.session);
+  if (!last || index === -1) return SESSIONS[0];
+  return last.date === today ? SESSIONS[index] : SESSIONS[(index + 1) % SESSIONS.length];
 }
 
-// Man → A, tir/ons → B, tor/fre → C, weekend → A (næste pas er mandag).
-export function defaultSession(isoDate: string): SessionKey {
-  const day = new Date(`${isoDate}T12:00:00`).getDay();
-  if (day === 2 || day === 3) return "B";
-  if (day === 4 || day === 5) return "C";
-  return "A";
+// Ringenes højde afhænger af, hvilken bar i centret de hænger på.
+export function usesRings(exercise: Exercise) {
+  return /ring/i.test(`${exercise.name} ${exercise.variation}`);
 }

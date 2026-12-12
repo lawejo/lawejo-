@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { getRuns, nextRun } from "@/lib/runs";
-import { PROGRAM_START, sessionOn } from "@/lib/calisthenics";
+import { PROGRAM_START, getRecentLog, nextSession } from "@/lib/calisthenics";
 import { dayLabel, todayIso } from "@/lib/date";
 import { getCheckIns, getHabits, habitStats } from "@/lib/habits";
 
@@ -54,12 +54,8 @@ async function CalisthenicsToday() {
   await connection();
   if (!PROGRAM_START) return <span className="muted">Ikke startet – start med testen i uge 0</span>;
 
-  const session = sessionOn(todayIso());
-  return session ? (
-    <span className="today-line">I dag: Pas {session.name}</span>
-  ) : (
-    <span className="muted">Hviledag</span>
-  );
+  const session = nextSession(await getRecentLog(), todayIso());
+  return <span className="today-line">Næste: Pas {session.name}</span>;
 }
 
 async function HabitsToday() {

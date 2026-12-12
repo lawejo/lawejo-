@@ -6,6 +6,7 @@ import { LOG_DATA_SOURCE } from "@/lib/calisthenics";
 import { todayIso } from "@/lib/date";
 
 export async function logExercise(exerciseId: string, session: string, formData: FormData) {
+  const area = String(formData.get("area") ?? "").trim().toUpperCase();
   await notion.pages.create({
     parent: { data_source_id: LOG_DATA_SOURCE },
     properties: {
@@ -16,6 +17,9 @@ export async function logExercise(exerciseId: string, session: string, formData:
       "Sæt × reps / s": richText(formData.get("sets")),
       RIR: numberOrNull(formData.get("rir")),
       Variation: richText(formData.get("variation")),
+      // Kun ringøvelser har felterne til område og højde.
+      Område: { select: area ? { name: area } : null },
+      Ringhøjde: numberOrNull(formData.get("ringHeight")),
     },
   });
   refresh();

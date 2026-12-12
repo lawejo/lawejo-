@@ -4,9 +4,10 @@ import { connection } from "next/server";
 import {
   PROGRAM_START,
   SESSIONS,
-  defaultSession,
   getExercises,
   getRecentLog,
+  nextSession,
+  usesRings,
   type Exercise,
   type LogEntry,
 } from "@/lib/calisthenics";
@@ -32,9 +33,9 @@ async function Session({ searchParams }: Pick<PageProps<"/calisthenics">, "searc
   await connection();
   const today = todayIso();
   const { pas } = await searchParams;
-  const session = SESSIONS.find((s) => s.key === pas) ?? SESSIONS.find((s) => s.key === defaultSession(today))!;
-
-  const [exercises, log] = await Promise.all([getExercises(session.name), getRecentLog()]);
+  const log = await getRecentLog();
+  const session = SESSIONS.find((s) => s.key === pas) ?? nextSession(log, today);
+  const exercises = await getExercises(session.name);
 
   return (
     <>
@@ -66,6 +67,12 @@ function ExerciseItem({ exercise, session, today, entries }: ExerciseItemProps) 
   const last = entries.find((entry) => entry.date < today);
   // Opvarmning og mobilitet har ingen reps – de skal bare krydses af.
   const checkOnly = exercise.type === "Opvarmning" || exercise.type === "Mobilitet";
+  const rings = usesRings(exercise);
+  // Seneste ringhøjde pr. område, fx "A 8.5 · B 11".
+  const heights = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.area && entry.ringHeight != null && !heights.has(entry.area)) heights.set(entry.area, entry.ringHeight);
+  }
 
   return (
     <details className={`card exercise ${logged.length ? "today" : ""}`}>
@@ -82,6 +89,11 @@ function ExerciseItem({ exercise, session, today, entries }: ExerciseItemProps) 
       {last && (
         <p className="muted">
           Sidst: <strong>{last.sets}</strong> · {dayLabel(last.date, today)}
+        </p>
+      )}
+      {heights.size > 0 && (
+        <p className="muted">
+          Ringhøjde sidst: {[...heights].map(([area, height]) => `${area} ${height}`).join(" · ")}
         </p>
       )}
       {exercise.pr != null && <p className="muted">PR: {exercise.pr}</p>}
@@ -105,6 +117,18 @@ function ExerciseItem({ exercise, session, today, entries }: ExerciseItemProps) 
             RIR
             <input name="rir" inputMode="numeric" />
           </label>
+          {rings && (
+            <>
+              <label>
+                Område
+                <input name="area" placeholder="A" defaultValue={heights.keys().next().value} />
+              </label>
+              <label>
+                Ringhøjde
+                <input name="ringHeight" inputMode="decimal" />
+              </label>
+            </>
+          )}
           <label className="full">
             Variation
             <input name="variation" defaultValue={exercise.variation} />
