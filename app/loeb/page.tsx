@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { RACE_DATE, getRuns, nextRun, pace, type Run } from "@/lib/runs";
 import { dayLabel, daysUntil, todayIso } from "@/lib/date";
 import { ActionForm } from "@/components/ActionForm";
+import { ScrollIntoView } from "@/components/ScrollIntoView";
 import { updateRun } from "./actions";
 
 export default function LoebPage() {
@@ -28,21 +29,13 @@ async function RunPlan() {
     <>
       <p className="muted">7. marts 2027 · {daysUntil(RACE_DATE, today)} dage</p>
 
-      {next && (
-        <section className="hero">
-          <p className="eyebrow">
-            {next.date === today ? "Dagens pas" : "Næste pas"} · Uge {next.week}
-          </p>
-          <RunItem key={next.id} run={next} today={today} open />
-        </section>
-      )}
-
       {[...weeks].map(([week, weekRuns]) => (
         <Week
           key={week}
           week={week}
           runs={weekRuns}
           today={today}
+          nextId={next?.id}
           open={week === currentWeek}
           past={weekRuns.every((run) => run.date < today)}
         />
@@ -51,9 +44,10 @@ async function RunPlan() {
   );
 }
 
-type WeekProps = { week: number; runs: Run[]; today: string; open: boolean; past: boolean };
+type WeekProps = { week: number; runs: Run[]; today: string; nextId?: string; open: boolean; past: boolean };
 
-function Week({ week, runs, today, open, past }: WeekProps) {
+// Den aktuelle uge er åben, og siden starter ved den. Ældre uger ligger ovenover.
+function Week({ week, runs, today, nextId, open, past }: WeekProps) {
   const planned = runs.reduce((sum, run) => sum + (run.planKm ?? 0), 0);
   const done = runs.reduce((sum, run) => sum + (run.km ?? 0), 0);
 
@@ -69,8 +63,9 @@ function Week({ week, runs, today, open, past }: WeekProps) {
           <span style={{ width: `${Math.min(100, (done / planned) * 100 || 0)}%` }} />
         </div>
       </summary>
+      {open && <ScrollIntoView />}
       {runs.map((run) => (
-        <RunItem key={run.id} run={run} today={today} />
+        <RunItem key={run.id} run={run} today={today} open={run.id === nextId} />
       ))}
     </details>
   );
