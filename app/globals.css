@@ -88,6 +88,9 @@ h2 {
 }
 
 .site-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
   max-width: 640px;
   margin: 0 auto;
   padding: 20px 16px 12px;
@@ -102,6 +105,15 @@ h2 {
 
 .site-header a::before {
   content: "☾ ";
+}
+
+/* Knappens tekst følger temaet, som inline-scriptet har sat før første visning. */
+.theme-toggle::after {
+  content: ": Nat";
+}
+
+[data-theme="violet"] .theme-toggle::after {
+  content: ": Violet";
 }
 
 .muted {
@@ -610,4 +622,34 @@ button.link {
   margin: 16px 0 4px;
   font-size: 1.8rem;
   font-weight: 700;
+}
+
+/* Tema: Violet. Vælges i headeren og gemmes i cookien "theme". */
+[data-theme="violet"] {
+  --sky-top: #6d28d9;
+  --sky-mid: #2a2733;
+  --sky-bottom: #1e1c26;
+  --surface: rgba(30, 28, 38, 0.6);
+  --border: rgba(233, 213, 255, 0.18);
+  --text: #ffffff;
+  --muted: #e2d8f3;
+  --moon: #e9d5ff;
+  --radius: 24px;
+}
+[data-theme="violet"] body::before {
+  background: linear-gradient(160deg, var(--sky-top) 0%, #5b1fe6 35%, var(--sky-mid) 70%, var(--sky-bottom) 100%);
+}
+:where([data-theme="violet"]) button {
+  background: linear-gradient(135deg, #9333ea, #6d28d9);
+  color: #fff;
+  border-radius: 999px;
+}
+:where([data-theme="violet"]) :is(button.saved, button.failed) {
+  color: var(--sky-mid);
+}
+[data-theme="violet"] h1 {
+  background: linear-gradient(90deg, #fff, #f3d9e6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
