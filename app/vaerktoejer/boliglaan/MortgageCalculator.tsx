@@ -84,9 +84,9 @@ export function MortgageCalculator() {
       </form>
 
       <p className="result">{da(monthly)} kr./md.</p>
+      <p>Ca. {da(monthly - deduction / 12)} kr./md. efter rentefradrag</p>
       <p className="muted">
-        Ca. {da(monthly - deduction / 12)} kr./md. efter rentefradrag · realkredit {da(mortgage)} kr. · banklån{" "}
-        {da(bankLoan)} kr. · udbetaling {da(downPayment)} kr.
+        Realkredit {da(mortgage)} kr. · banklån {da(bankLoan)} kr. · udbetaling {da(downPayment)} kr.
       </p>
       <p className="muted">
         Fast rente med afdrag. Kurstab, gebyrer, ejendomsskat og forsikring er ikke med. Tjek renten i et konkret
