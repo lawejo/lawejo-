@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { getRuns, nextRun } from "@/lib/runs";
+import { RACE_DATE, getRuns, nextRun } from "@/lib/runs";
 import { PROGRAM_START, getRecentLog, nextSession } from "@/lib/calisthenics";
-import { dayLabel, todayIso } from "@/lib/date";
+import { dayLabel, daysUntil, todayIso } from "@/lib/date";
 import { getCheckIns, getHabits, habitStats } from "@/lib/habits";
 
 // Tilføj en linje her og en route under app/ for at få en ny sektion.
@@ -18,22 +18,25 @@ const sections = [
 
 export default function Home() {
   return (
-    <ul className="section-list">
-      {sections.map(({ href, title, description, Today }) => (
-        <li key={href}>
-          <Link href={href} className="card">
-            <h2>{title}</h2>
-            {Today ? (
-              <Suspense fallback={<span className="muted">{description}</span>}>
-                <Today />
-              </Suspense>
-            ) : (
-              <span className="muted">{description}</span>
-            )}
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <>
+      <h1 className="sr-only">lawejo</h1>
+      <ul className="section-list">
+        {sections.map(({ href, title, description, Today }) => (
+          <li key={href}>
+            <Link href={href} className="card">
+              <h2>{title}</h2>
+              {Today ? (
+                <Suspense fallback={<span className="muted">{description}</span>}>
+                  <Today />
+                </Suspense>
+              ) : (
+                <span className="muted">{description}</span>
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -44,9 +47,13 @@ async function RunToday() {
   if (!run) return <span className="muted">Planen er færdig</span>;
 
   return (
-    <span className={run.date === today ? "today-line" : "muted"}>
-      {dayLabel(run.date, today)}: {run.title} · {run.planKm} km
-    </span>
+    <>
+      <span className={run.date === today ? "today-line" : "muted"}>
+        {dayLabel(run.date, today)}: {run.title} · {run.planKm} km
+      </span>
+      <br />
+      <span className="muted">{daysUntil(RACE_DATE, today)} dage til Hegnet Half</span>
+    </>
   );
 }
 

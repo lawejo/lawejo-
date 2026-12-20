@@ -67,7 +67,7 @@ async function HabitList() {
             🔓 Lås ({PRIVATE_MINUTES} min)
           </ActionButton>
         ) : (
-          <PasskeyButton action={unlockPrivate} label="🔒" className="secondary" />
+          <PasskeyButton action={unlockPrivate} label="🔒 Vis private" className="secondary" />
         )}
       </div>
     </>
