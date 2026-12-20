@@ -300,7 +300,7 @@ input[type="range"] {
   border: 0;
   background: none;
   accent-color: var(--moon);
-  height: 32px;
+  height: 44px; /* trykflade som chips og knapper */
 }
 
 /* Skydere har ingen kant at farve, så de får en ring ved tastaturfokus. */
@@ -723,8 +723,7 @@ summary.muted {
 /* Hundesyn: originalen nederst, hundesynet ovenpå til højre for delelinjen (--split). */
 .dog-view {
   position: relative;
-  overflow: hidden;
-  border-radius: 10px;
+  clip-path: inset(3px round 10px); /* skjuler sløringens gennemsigtige kant og runder hjørnerne */
   touch-action: pan-y; /* vandret træk flytter delelinjen, lodret scroller siden */
   user-select: none;
 }
@@ -732,7 +731,7 @@ summary.muted {
 .dog-view :is(video, img) {
   display: block;
   width: 100%;
-  max-height: 65svh;
+  max-height: 55svh; /* så delelinje og Sløring kan ses sammen med billedet */
   object-fit: cover;
 }
 
@@ -757,6 +756,7 @@ summary.muted {
   width: 2px;
   margin-left: -1px;
   background: var(--moon);
+  box-shadow: 0 0 0 1px rgba(5, 7, 15, 0.6); /* mørk kant, så linjen også ses på lyse motiver */
 }
 
 .dog-label {
@@ -773,4 +773,26 @@ summary.muted {
 .dog-label.right {
   left: auto;
   right: 8px;
+}
+
+/* Filvalg som sekundær knap; det native felt er skjult (.sr-only), men labelen åbner det. */
+label.file {
+  place-items: center;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+[data-theme="violet"] label.file {
+  border-radius: 999px;
+}
+
+label.file:focus-within {
+  outline: 2px solid var(--moon);
+  outline-offset: 2px;
 }

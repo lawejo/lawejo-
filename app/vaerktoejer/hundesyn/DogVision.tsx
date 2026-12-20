@@ -53,20 +53,45 @@ export function DogVision() {
   const [error, setError] = useState("");
   const [blur, setBlur] = useState(true);
   const [split, setSplit] = useState(50);
+  // mounted sættes i effekten (ikke i useRef), så den også er sand efter StrictModes dobbeltkørsel i dev.
+  const mounted = useRef(false);
+  // Sand, når kameraet blev slukket, fordi siden blev skjult. Så tændes det igen, når man kommer tilbage.
+  const resume = useRef(false);
 
-  // Kameraet tegnes som hundesyn hver frame og slukkes, når siden forlades eller skjules.
+  useEffect(() => {
+    mounted.current = true;
+    const resumeWhenVisible = () => {
+      if (document.hidden || !resume.current) return;
+      resume.current = false;
+      startCamera();
+    };
+    document.addEventListener("visibilitychange", resumeWhenVisible);
+    return () => {
+      mounted.current = false;
+      document.removeEventListener("visibilitychange", resumeWhenVisible);
+    };
+  }, []);
+
+  // Kameraet tegnes som hundesyn ved hver ny kameraframe og slukkes, når siden forlades eller skjules.
   useEffect(() => {
     const video = videoRef.current;
     if (!stream || !video) return;
     video.srcObject = stream;
-    let frame = requestAnimationFrame(function loop() {
-      if (video.readyState >= 2 && canvasRef.current) drawDogView(video, canvasRef.current);
-      frame = requestAnimationFrame(loop);
+    video.play().catch(() => {}); // sikkerhedsnet, hvis iOS ikke starter autoplay
+    let frame = video.requestVideoFrameCallback(function draw() {
+      if (canvasRef.current) drawDogView(video, canvasRef.current);
+      frame = video.requestVideoFrameCallback(draw);
     });
-    const stopWhenHidden = () => document.hidden && setStream(null);
+    // iOS kan selv lukke kameraet (fx ved et opkald). Så skal knappen ikke blive stående på "Stop kamera".
+    stream.getVideoTracks()[0].onended = () => setStream(null);
+    const stopWhenHidden = () => {
+      if (!document.hidden) return;
+      resume.current = true;
+      setStream(null);
+    };
     document.addEventListener("visibilitychange", stopWhenHidden);
     return () => {
-      cancelAnimationFrame(frame);
+      video.cancelVideoFrameCallback(frame);
       document.removeEventListener("visibilitychange", stopWhenHidden);
       stream.getTracks().forEach((track) => track.stop());
     };
@@ -84,12 +109,18 @@ export function DogVision() {
     setError("");
     try {
       const camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      // Siden blev forladt eller skjult, mens der blev spurgt om adgang: sluk igen, så kameraet ikke kører videre.
+      if (!mounted.current || document.hidden) {
+        camera.getTracks().forEach((track) => track.stop());
+        resume.current = mounted.current;
+        return;
+      }
       setPhoto(null);
       setStream(camera);
     } catch (e) {
       setError(
         e instanceof DOMException && e.name === "NotAllowedError"
-          ? "Du har ikke givet adgang til kameraet. Vælg et foto i stedet."
+          ? "Du har ikke givet adgang til kameraet. Genindlæs siden og tryk Tillad, eller vælg et foto i stedet."
           : "Kameraet kan ikke bruges her. Vælg et foto i stedet.",
       );
     }
@@ -114,6 +145,8 @@ export function DogVision() {
       {(stream || photo) && (
         <div
           className="dog-view"
+          role="img"
+          aria-label="Til venstre dit billede, til højre samme billede set med en hunds øjne"
           style={{ "--split": `${split}%` } as CSSProperties}
           onPointerDown={dragSplit}
           onPointerMove={dragSplit}
@@ -123,9 +156,9 @@ export function DogVision() {
             <video ref={videoRef} autoPlay playsInline muted />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- lokalt valgt foto, ingen optimering mulig
-            <img src={photo!} alt="Dit foto" onLoad={(e) => canvasRef.current && drawDogView(e.currentTarget, canvasRef.current)} />
+            <img src={photo!} alt="" onLoad={(e) => canvasRef.current && drawDogView(e.currentTarget, canvasRef.current)} />
           )}
-          <canvas ref={canvasRef} className={blur ? "blur" : undefined} role="img" aria-label="Samme billede set med en hunds øjne" />
+          <canvas ref={canvasRef} className={blur ? "blur" : undefined} />
           <span className="dog-label">Dig</span>
           <span className="dog-label right">Hund</span>
         </div>
@@ -161,9 +194,18 @@ export function DogVision() {
             Start kamera
           </button>
         )}
-        <label className="full">
+        {/* Ligner en knap. Det native felt er skjult, men labelen åbner det og kan nås med tastaturet. */}
+        <label className="full file">
           Vælg et foto
-          <input type="file" accept="image/*" onChange={(e) => choosePhoto(e.target.files?.[0])} />
+          <input
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={(e) => {
+              choosePhoto(e.target.files?.[0]);
+              e.target.value = ""; // så samme foto kan vælges igen
+            }}
+          />
         </label>
         {error && (
           <p className="error full" role="alert">

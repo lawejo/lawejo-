@@ -8,7 +8,7 @@ export default function DogVisionPage() {
         ← Værktøjer
       </Link>
       <h1>Hundesyn</h1>
-      <p className="muted">Kameraet vist med en hunds farver. Træk i delelinjen for at sammenligne.</p>
+      <p className="muted">Se kameraet eller et foto med en hunds farver. Træk i delelinjen for at sammenligne.</p>
       <DogVision />
     </>
   );
