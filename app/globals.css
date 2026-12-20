@@ -186,6 +186,7 @@ summary::-webkit-details-marker {
 
 .badge {
   justify-self: end;
+  align-self: start; /* ellers strækkes mærket, når titlen fylder flere linjer */
   font-size: 0.78rem;
   padding: 1px 9px;
   border-radius: 999px;
@@ -399,6 +400,10 @@ button.saved {
 .chips button[aria-pressed="true"] {
   border-color: var(--moon);
   color: var(--moon);
+}
+
+.filters .eyebrow {
+  margin: 12px 0 0;
 }
 
 .offers {

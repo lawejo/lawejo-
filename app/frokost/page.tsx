@@ -34,6 +34,9 @@ async function LunchList({ searchParams }: Pick<PageProps<"/frokost">, "searchPa
   );
   const onOffer = new Set([...offersByBlock].filter(([, o]) => o.length).map(([id]) => id));
   const proteinsOnOffer = blocks.filter((b) => b.category === "Protein" && onOffer.has(b.id));
+  // Proteiner med en fast frokost står allerede i listen, så her vises kun tilbudsidéer.
+  const ideas = proteinsOnOffer.filter((p) => !lunches.some((l) => l.blockIds.includes(p.id)));
+  const activeFilters = Object.values(filters).filter(Boolean).length;
 
   // Frokoster med varer på tilbud kommer først.
   const shown = lunches
@@ -50,13 +53,25 @@ async function LunchList({ searchParams }: Pick<PageProps<"/frokost">, "searchPa
 
   return (
     <>
-      <form action={toggleStore} className="chips">
+      <form action={toggleStore} className="chips" aria-label="Butikker">
         {STORES.map(({ key, name }) => (
           <button key={key} name="store" value={key} aria-pressed={stores.includes(key)}>
             {name}
           </button>
         ))}
       </form>
+
+      <details className="filters" open={activeFilters > 0}>
+        <summary className="muted">Filtrér{activeFilters > 0 && ` (${activeFilters})`}</summary>
+        <FilterRow name="protein" values={unique(lunches.map((l) => l.protein))} filters={filters} />
+        <FilterRow name="kulhydrat" values={unique(lunches.map((l) => l.carb))} filters={filters} />
+        <FilterRow name="type" values={unique(lunches.flatMap((l) => l.types))} filters={filters} />
+        {activeFilters > 0 && (
+          <Link href="?" className="muted">
+            Nulstil
+          </Link>
+        )}
+      </details>
 
       {stores.length > 0 && (
         <section className="hero">
@@ -65,22 +80,20 @@ async function LunchList({ searchParams }: Pick<PageProps<"/frokost">, "searchPa
           {allOffers.length > 0 && proteinsOnOffer.length === 0 && (
             <p className="muted">Ingen proteinvarer fra listen er på tilbud i de valgte butikker.</p>
           )}
-          {proteinsOnOffer.map((protein) => (
+          {proteinsOnOffer.length > 0 && ideas.length === 0 && (
+            <p className="muted">Retterne med varer på tilbud står øverst nedenfor.</p>
+          )}
+          {ideas.map((protein) => (
             <ProteinOffer
               key={protein.id}
               protein={protein}
               offers={offersByBlock.get(protein.id) ?? []}
-              lunches={lunches.filter((l) => l.blockIds.includes(protein.id))}
               blocks={blocks}
               onOffer={onOffer}
             />
           ))}
         </section>
       )}
-
-      <FilterRow name="protein" values={unique(lunches.map((l) => l.protein))} filters={filters} />
-      <FilterRow name="kulhydrat" values={unique(lunches.map((l) => l.carb))} filters={filters} />
-      <FilterRow name="type" values={unique(lunches.flatMap((l) => l.types))} filters={filters} />
 
       {shown.length === 0 && <p className="muted">Ingen frokoster matcher.</p>}
       {shown.map((lunch) => (
@@ -96,39 +109,35 @@ async function LunchList({ searchParams }: Pick<PageProps<"/frokost">, "searchPa
   );
 }
 
-type ProteinOfferProps = {
-  protein: Block;
-  offers: Offer[];
-  lunches: Lunch[];
-  blocks: Block[];
-  onOffer: Set<string>;
-};
+type ProteinOfferProps = { protein: Block; offers: Offer[]; blocks: Block[]; onOffer: Set<string> };
 
-// En proteinvare på tilbud: de faste frokoster, den indgår i, eller en tilbudsidé, hvis der ingen er.
-function ProteinOffer({ protein, offers, lunches, blocks, onOffer }: ProteinOfferProps) {
-  const idea = lunches.length === 0 ? buildIdea(protein, blocks, onOffer) : null;
+// En proteinvare på tilbud uden fast frokost: en tilbudsidé bygget af klodser på tilbud.
+function ProteinOffer({ protein, offers, blocks, onOffer }: ProteinOfferProps) {
+  const idea = buildIdea(protein, blocks, onOffer);
 
   return (
     <details className="card run">
       <summary>
         <strong>{protein.name}</strong>
-        <span className="badge done">Tilbud</span>
-        <span className="muted">
-          {idea ? "Tilbudsidé" : lunches.map((l) => l.name).join(" · ")}
-        </span>
+        <span className="badge done">{cheapest(offers)}</span>
+        <span className="muted">Tilbudsidé</span>
       </summary>
       <OfferLines offers={offers} />
-      {idea && (
-        <p>
-          {idea.blocks.map((b) => `${b.portion} g ${b.name.toLowerCase()}`).join(" + ")}
-          <br />
-          <span className="muted">
-            {idea.kcal} kcal · {idea.protein} g protein
-          </span>
-        </p>
-      )}
+      <p>
+        {idea.blocks.map((b) => `${b.portion} g ${b.name.toLowerCase()}`).join(" + ")}
+        <br />
+        <span className="muted">
+          {idea.kcal} kcal · {idea.protein} g protein
+        </span>
+      </p>
     </details>
   );
+}
+
+// Det billigste tilbud, fx "Netto 35 kr".
+function cheapest(offers: Offer[]) {
+  const offer = offers.toSorted((a, b) => a.price - b.price)[0];
+  return offer ? `${storeName(offer.store)} ${offer.price.toLocaleString("da-DK")} kr` : "Tilbud";
 }
 
 // De fem billigste, så et bredt søgeord ikke fylder hele kortet.
@@ -146,19 +155,23 @@ function OfferLines({ offers }: { offers: Offer[] }) {
 
 // Et klik vælger en værdi, et klik mere på samme værdi fjerner filteret igen.
 function FilterRow({ name, values, filters }: { name: keyof Filters; values: string[]; filters: Filters }) {
+  const label = name[0].toUpperCase() + name.slice(1);
   return (
-    <nav className="chips">
-      {values.map((value) => {
-        const active = filters[name] === value;
-        const params = new URLSearchParams({ ...filters, [name]: value });
-        if (active) params.delete(name);
-        return (
-          <Link key={value} href={`?${params}`} aria-current={active ? "page" : undefined}>
-            {value}
-          </Link>
-        );
-      })}
-    </nav>
+    <>
+      <p className="eyebrow">{label}</p>
+      <nav className="chips" aria-label={label}>
+        {values.map((value) => {
+          const active = filters[name] === value;
+          const params = new URLSearchParams({ ...filters, [name]: value });
+          if (active) params.delete(name);
+          return (
+            <Link key={value} href={`?${params}`} aria-current={active ? "page" : undefined}>
+              {value}
+            </Link>
+          );
+        })}
+      </nav>
+    </>
   );
 }
 
@@ -170,12 +183,12 @@ function LunchItem({ lunch, offers }: LunchItemProps) {
       <summary>
         <strong>{lunch.name}</strong>
         <span className={`badge ${offers.length ? "done" : ""}`}>
-          {offers.length ? "Tilbud" : `${lunch.kcal} kcal`}
+          {offers.length ? cheapest(offers.flatMap((o) => o.offers)) : `${lunch.kcal} kcal`}
         </span>
-        <span className="muted">
+        <span className="muted full">
           {lunch.kcal} kcal · {lunch.proteinGrams} g protein · {lunch.minutes} min
         </span>
-        <span className="muted">{lunch.types.join(" · ")}</span>
+        <span className="muted full">{lunch.types.join(" · ")}</span>
       </summary>
       {offers.map(({ block, offers }) => (
         <div key={block.id}>
