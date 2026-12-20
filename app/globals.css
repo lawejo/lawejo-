@@ -276,6 +276,15 @@ select {
   background-repeat: no-repeat;
 }
 
+/* Skydere skal ikke ligne tekstfelter. */
+input[type="range"] {
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--moon);
+  height: 32px;
+}
+
 input:focus,
 select:focus,
 textarea:focus {

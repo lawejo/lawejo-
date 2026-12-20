@@ -7,7 +7,6 @@ const DEDUCTION_CAP = 50_000;
 const DEDUCTION_LOW = 0.33;
 const DEDUCTION_HIGH = 0.25;
 
-const number = (value: string) => Number(value.replace(",", ".")) || 0;
 const da = (value: number) => Math.round(value).toLocaleString("da-DK");
 
 // Annuitetslån: summerer renter og afdrag for de første 12 måneder.
@@ -25,65 +24,63 @@ function firstYear(principal: number, ratePct: number, years: number) {
   return { interest, payment };
 }
 
-export function MortgageCalculator() {
-  const [price, setPrice] = useState("4500000");
-  const [down, setDown] = useState("5");
-  const [rate, setRate] = useState("4");
-  const [fee, setFee] = useState("0,75");
-  const [years, setYears] = useState("30");
-  const [bankRate, setBankRate] = useState("6");
-  const [bankYears, setBankYears] = useState("20");
-  const [borrowers, setBorrowers] = useState("2");
+// Skyderne: nøgle, tekst, min, max, trin og hvordan værdien vises.
+const FIELDS = [
+  { key: "price", label: "Købspris", min: 1_000_000, max: 10_000_000, step: 50_000, unit: " kr.", full: true },
+  { key: "down", label: "Udbetaling", min: 5, max: 50, step: 1, unit: " %" },
+  { key: "borrowers", label: "Låntagere", min: 1, max: 2, step: 1, unit: "" },
+  { key: "rate", label: "Realkredit rente", min: 0, max: 8, step: 0.1, unit: " %" },
+  { key: "fee", label: "Bidragssats", min: 0, max: 1.5, step: 0.05, unit: " %" },
+  { key: "years", label: "Realkredit løbetid", min: 10, max: 30, step: 1, unit: " år", full: true },
+  { key: "bankRate", label: "Banklån rente", min: 0, max: 12, step: 0.1, unit: " %" },
+  { key: "bankYears", label: "Banklån løbetid", min: 5, max: 30, step: 1, unit: " år" },
+] as const;
 
-  const total = number(price);
-  const downPayment = (total * number(down)) / 100;
+type Key = (typeof FIELDS)[number]["key"];
+
+export function MortgageCalculator() {
+  const [v, setV] = useState<Record<Key, number>>({
+    price: 4_500_000,
+    down: 5,
+    borrowers: 2,
+    rate: 4,
+    fee: 0.75,
+    years: 30,
+    bankRate: 6,
+    bankYears: 20,
+  });
+
+  const total = v.price;
+  const downPayment = (total * v.down) / 100;
   const mortgage = Math.min(total * 0.8, total - downPayment);
   const bankLoan = total - downPayment - mortgage;
 
-  const m = firstYear(mortgage, number(rate), number(years));
-  const b = firstYear(bankLoan, number(bankRate), number(bankYears));
-  const feeYear = (mortgage * number(fee)) / 100;
+  const m = firstYear(mortgage, v.rate, v.years);
+  const b = firstYear(bankLoan, v.bankRate, v.bankYears);
+  const feeYear = (mortgage * v.fee) / 100;
 
   const monthly = m.payment + b.payment + feeYear / 12;
   const deductible = m.interest + b.interest + feeYear;
-  const cap = DEDUCTION_CAP * number(borrowers);
+  const cap = DEDUCTION_CAP * v.borrowers;
   const deduction = Math.min(deductible, cap) * DEDUCTION_LOW + Math.max(deductible - cap, 0) * DEDUCTION_HIGH;
 
   return (
     <section className="card">
       <form onSubmit={(e) => e.preventDefault()}>
-        <label className="full">
-          Købspris (kr.)
-          <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="numeric" />
-        </label>
-        <label>
-          Udbetaling (%)
-          <input value={down} onChange={(e) => setDown(e.target.value)} inputMode="decimal" />
-        </label>
-        <label>
-          Låntagere
-          <input value={borrowers} onChange={(e) => setBorrowers(e.target.value)} inputMode="numeric" />
-        </label>
-        <label>
-          Realkredit rente (%)
-          <input value={rate} onChange={(e) => setRate(e.target.value)} inputMode="decimal" />
-        </label>
-        <label>
-          Bidragssats (%)
-          <input value={fee} onChange={(e) => setFee(e.target.value)} inputMode="decimal" />
-        </label>
-        <label className="full">
-          Realkredit løbetid (år)
-          <input value={years} onChange={(e) => setYears(e.target.value)} inputMode="numeric" />
-        </label>
-        <label>
-          Banklån rente (%)
-          <input value={bankRate} onChange={(e) => setBankRate(e.target.value)} inputMode="decimal" />
-        </label>
-        <label>
-          Banklån løbetid (år)
-          <input value={bankYears} onChange={(e) => setBankYears(e.target.value)} inputMode="numeric" />
-        </label>
+        {FIELDS.map(({ key, label, min, max, step, unit, ...rest }) => (
+          <label key={key} className={"full" in rest ? "full" : undefined}>
+            {label}: {v[key].toLocaleString("da-DK")}
+            {unit}
+            <input
+              type="range"
+              min={min}
+              max={max}
+              step={step}
+              value={v[key]}
+              onChange={(e) => setV({ ...v, [key]: Number(e.target.value) })}
+            />
+          </label>
+        ))}
       </form>
 
       <p className="result">{da(monthly)} kr./md.</p>
