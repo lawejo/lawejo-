@@ -6,6 +6,7 @@ const tools = [
   { href: "/vaerktoejer/pace", title: "Pace og tid", description: "Distance og tid → pace, eller pace → sluttid" },
   { href: "/vaerktoejer/opladning", title: "Opladning af elbil", description: "Batteriprocent → kWh, ladetid og pris" },
   { href: "/vaerktoejer/boliglaan", title: "Boliglån", description: "Huspris og renter → månedlig ydelse før og efter fradrag" },
+  { href: "/vaerktoejer/hundesyn", title: "Hundesyn", description: "Kameraet vist med en hunds farver" },
 ];
 
 export default function ToolsPage() {

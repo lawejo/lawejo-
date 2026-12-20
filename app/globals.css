@@ -719,3 +719,58 @@ summary.muted {
   background-clip: text;
   color: transparent;
 }
+
+/* Hundesyn: originalen nederst, hundesynet ovenpå til højre for delelinjen (--split). */
+.dog-view {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  touch-action: pan-y; /* vandret træk flytter delelinjen, lodret scroller siden */
+  user-select: none;
+}
+
+.dog-view :is(video, img) {
+  display: block;
+  width: 100%;
+  max-height: 65svh;
+  object-fit: cover;
+}
+
+.dog-view canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover; /* samme beskæring som originalen */
+  clip-path: inset(0 0 0 var(--split));
+}
+
+/* Hunde ser ca. 20/75, altså mindre skarpt end os. */
+.dog-view canvas.blur {
+  filter: blur(2px);
+}
+
+.dog-view::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 var(--split);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--moon);
+}
+
+.dog-label {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(5, 7, 15, 0.7);
+  color: #fff;
+  font-size: 0.8rem;
+}
+
+.dog-label.right {
+  left: auto;
+  right: 8px;
+}
