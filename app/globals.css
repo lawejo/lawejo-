@@ -547,7 +547,7 @@ button.secondary.active {
   color: var(--text);
 }
 
-button.failed {
+button:is(.failed, .danger) {
   background: var(--skipped);
 }
 
@@ -710,7 +710,7 @@ summary.muted {
   color: #fff;
   border-radius: 999px;
 }
-:where([data-theme="violet"]) :is(button.saved, button.failed) {
+:where([data-theme="violet"]) :is(button.saved, button.failed, button.danger) {
   color: var(--sky-mid);
 }
 [data-theme="violet"] h1 {
@@ -820,14 +820,31 @@ button.audio-open {
   overflow-wrap: anywhere; /* lange filnavne uden mellemrum */
 }
 
+.audio-item button.link {
+  min-width: 44px;
+}
+
 .audio-item .check-buttons {
   flex-basis: 100%;
   margin: 0 0 10px;
 }
 
-button.danger {
-  background: var(--skipped);
-  color: var(--sky-mid);
+/* Fem hastigheder på én række, også ved 320 px. */
+.chips.speeds {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.chips.speeds button {
+  grid-column: auto;
+  justify-content: center;
+  padding: 0;
+}
+
+/* Under upload ligner filvalget en deaktiveret knap. */
+label.file:has(:disabled) {
+  opacity: 0.7;
+  cursor: progress;
 }
 
 .player-times {

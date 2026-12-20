@@ -11,10 +11,14 @@ type Progress = { position: number; duration: number; playedAt: number };
 
 const SPEEDS = [1, 1.25, 1.5, 1.75, 2];
 const MB = 1024 * 1024;
+// Linket fra /lyd/fil gælder et døgn. Lidt før hentes et nyt.
+const LINK_MS = 23 * 60 * 60 * 1000;
 
 // Hvor langt man er nået i hver fil, gemt på enheden i localStorage som { [pathname]: Progress }.
 const STORAGE_KEY = "lyd";
 const readStore = () => localStorage.getItem(STORAGE_KEY) ?? "{}";
+const SPEED_KEY = "lyd-hastighed";
+const readSpeed = () => localStorage.getItem(SPEED_KEY) ?? "1";
 
 function subscribe(onChange: () => void) {
   window.addEventListener("storage", onChange);
@@ -37,15 +41,16 @@ function writeProgress(pathname: string, progress: Progress | null) {
 const isDone = (p?: Progress) => !!p && p.duration - p.position < 30;
 
 // "lyd/Min_bog – kapitel 1.mp3" → "Min bog – kapitel 1"
-const title = (pathname: string) => pathname.slice(4).replace(/\.[^.]+$/, "").replaceAll("_", " ");
+const title = (pathname: string) =>
+  pathname.slice(4).replace(/\.[^.]+$/, "").replace(/[_\s]+/g, " ").trim();
 
 const fileSize = (bytes: number) =>
   `${(bytes / MB).toLocaleString("da-DK", { maximumFractionDigits: bytes < 10 * MB ? 1 : 0 })} MB`;
 
-function status(p?: Progress) {
-  if (!p) return "Ny";
+function status(file: AudioFile, p?: Progress) {
+  if (!p) return `${fileSize(file.size)} · Ny`; // længden kendes først, når filen er åbnet
   if (isDone(p)) return "Færdig";
-  return `${Math.floor((p.position / p.duration) * 100)} % hørt`;
+  return `${clock(p.duration - p.position)} tilbage`;
 }
 
 // 75 → "1:15", 3725 → "1:02:05"
@@ -64,16 +69,19 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
   const router = useRouter();
   const audioRef = useRef<HTMLAudioElement>(null);
   const lastSave = useRef(0);
+  const loadedAt = useRef(0);
   const [current, setCurrent] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [rate, setRate] = useState(1);
-  const [uploading, setUploading] = useState<{ name: string; percent: number } | null>(null);
+  const [uploading, setUploading] = useState<{ name: string; percent: number; index: number; count: number } | null>(
+    null,
+  );
   const [error, setError] = useState("");
   const [playError, setPlayError] = useState(false);
   const stored = useSyncExternalStore(subscribe, readStore, () => "{}");
   const progress = useMemo(() => JSON.parse(stored) as Record<string, Progress>, [stored]);
+  const rate = Number(useSyncExternalStore(subscribe, readSpeed, () => "1"));
 
   // Senest afspillet øverst, derefter nyeste upload.
   const sorted = [...files].sort(
@@ -98,36 +106,71 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
     };
   });
 
-  // Låseskærm, høretelefoner og bilens knapper.
+  // Den senest afspillede, ufærdige fil ligger klar i afspilleren, så man kan fortsætte med ét tryk.
   useEffect(() => {
-    if (!current || !("mediaSession" in navigator)) return;
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: title(current),
-      artist: "lawejo",
-      artwork: [{ src: "/apple-icon", sizes: "180x180", type: "image/png" }],
-    });
-    const audio = audioRef.current;
-    navigator.mediaSession.setActionHandler("play", () => audio?.play());
-    navigator.mediaSession.setActionHandler("pause", () => audio?.pause());
-    navigator.mediaSession.setActionHandler("seekbackward", () => seek(audio, (audio?.currentTime ?? 0) - 15));
-    navigator.mediaSession.setActionHandler("seekforward", () => seek(audio, (audio?.currentTime ?? 0) + 30));
-    navigator.mediaSession.setActionHandler("seekto", (details) => seek(audio, details.seekTime ?? 0));
+    const saved = JSON.parse(readStore()) as Record<string, Progress>;
+    const last = files
+      .filter((f) => saved[f.pathname] && !isDone(saved[f.pathname]))
+      .sort((a, b) => saved[b.pathname].playedAt - saved[a.pathname].playedAt)[0];
+    if (last) load(last.pathname);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- kun ved første visning
+
+  // Låseskærm, høretelefoner og bilens knapper. ±-knapperne bruges frem for næste/forrige spor,
+  // for iOS viser kun den ene slags på låseskærmen.
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+    navigator.mediaSession.metadata = current
+      ? new MediaMetadata({
+          title: title(current),
+          artist: "lawejo",
+          artwork: [{ src: "/apple-icon", sizes: "180x180", type: "image/png" }],
+        })
+      : null;
   }, [current]);
 
-  // Startes i selve trykket, for iOS afspiller kun lyd, der er startet af brugeren.
-  // Ved fejl (fx udløbet link efter et døgn) hentes filen forfra og fortsætter fra den gemte position.
+  // Sættes ved hver visning, så "play" altid kender den aktuelle fil og kan hente et nyt link.
+  useEffect(() => {
+    if (!current || !("mediaSession" in navigator)) return;
+    const audio = audioRef.current;
+    navigator.mediaSession.setActionHandler("play", () => open(current));
+    navigator.mediaSession.setActionHandler("pause", () => audio?.pause());
+    navigator.mediaSession.setActionHandler("seekbackward", (d) =>
+      seek(audio, (audio?.currentTime ?? 0) - (d.seekOffset ?? 15)),
+    );
+    navigator.mediaSession.setActionHandler("seekforward", (d) =>
+      seek(audio, (audio?.currentTime ?? 0) + (d.seekOffset ?? 30)),
+    );
+    navigator.mediaSession.setActionHandler("seekto", (d) => seek(audio, d.seekTime ?? 0));
+  });
+
+  // Henter et nyt link til filen uden at starte den. Positionen sættes i resume, når længden kendes.
+  function load(pathname: string) {
+    const audio = audioRef.current!;
+    savePosition();
+    audio.defaultPlaybackRate = Number(readSpeed()); // et nyt src nulstiller hastigheden til denne
+    audio.src = `/lyd/fil?navn=${encodeURIComponent(pathname)}`;
+    loadedAt.current = Date.now();
+    setCurrent(pathname);
+    setTime(0);
+    setDuration(0);
+    setPlayError(false);
+  }
+
+  // play() kaldes i selve trykket, for iOS afspiller kun lyd, der er startet af brugeren.
+  // Efter en fejl eller et døgn (udløbet link) hentes filen igen og fortsætter fra den gemte position.
   function open(pathname: string) {
     const audio = audioRef.current!;
-    setPlayError(false);
-    if (pathname !== current || audio.error) {
-      savePosition();
-      audio.src = `/lyd/fil?navn=${encodeURIComponent(pathname)}`;
-      setCurrent(pathname);
-      setTime(0);
-      setDuration(0);
-    }
+    if (pathname !== current || audio.error || Date.now() - loadedAt.current > LINK_MS) load(pathname);
     audio.play().catch(() => {});
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // Lydbøger ligger tit som én fil pr. kapitel, så den næste i titelrækkefølge startes af sig selv.
+  function playNext() {
+    const byTitle = files
+      .map((f) => f.pathname)
+      .sort((a, b) => title(a).localeCompare(title(b), "da", { numeric: true }));
+    const next = byTitle[byTitle.indexOf(current!) + 1];
+    if (next) open(next);
   }
 
   // Fortsæt 3 sekunder før, hvor man slap, medmindre filen er hørt færdig.
@@ -149,11 +192,12 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
     if (!audio.paused && Date.now() - lastSave.current > 5000) savePosition();
   }
 
+  // Hastigheden huskes på enheden og gælder også den næste fil.
   function changeRate(speed: number) {
     const audio = audioRef.current!;
-    // defaultPlaybackRate gør, at hastigheden også gælder for den næste fil.
     audio.defaultPlaybackRate = audio.playbackRate = speed;
-    setRate(speed);
+    localStorage.setItem(SPEED_KEY, String(speed));
+    window.dispatchEvent(new Event(STORAGE_KEY));
   }
 
   function forget(pathname: string) {
@@ -161,30 +205,39 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
     if (pathname !== current) return;
     audioRef.current!.removeAttribute("src");
     audioRef.current!.load();
-    setCurrent(null);
+    setCurrent(null); // rydder også låseskærmen
   }
 
   async function uploadFiles(list: FileList | null) {
     setError("");
-    for (const file of Array.from(list ?? [])) {
-      const pathname = `lyd/${file.name}`;
+    const chosen = Array.from(list ?? []);
+    // iOS stopper uploaden, hvis skærmen slukker. Hold den tændt, hvor det understøttes.
+    const wakeLock = await navigator.wakeLock?.request("screen").catch(() => null);
+    for (const [i, file] of chosen.entries()) {
+      // # ? % og \ ødelægger Blob-URL'en, så de bliver til _ (vises som mellemrum). æøå og – bevares.
+      const pathname = `lyd/${file.name.replace(/[#?%\\]/g, "_")}`;
       if (files.some((f) => f.pathname === pathname)) {
-        setError(`${file.name} findes allerede.`);
+        setError(`${title(pathname)} findes allerede. Slet den først, hvis du vil uploade den igen.`);
         continue;
       }
-      setUploading({ name: file.name, percent: 0 });
+      const report = (percent: number) =>
+        setUploading({ name: title(pathname), percent, index: i + 1, count: chosen.length });
+      report(0);
       try {
         // Filen går direkte fra browseren til Vercel Blob. Store filer sendes i dele, der prøves igen ved fejl.
         await upload(pathname, file, {
           access: "private",
           handleUploadUrl: "/lyd/upload",
           multipart: file.size > 100 * MB,
-          onUploadProgress: ({ percentage }) => setUploading({ name: file.name, percent: Math.round(percentage) }),
+          // .m4b (lydbøger) kendes ikke altid som lyd ud fra endelsen.
+          contentType: /\.m4b$/i.test(file.name) ? "audio/mp4" : undefined,
+          onUploadProgress: ({ percentage }) => report(Math.round(percentage)),
         });
       } catch {
-        setError(`${file.name} kunne ikke uploades. Prøv igen.`);
+        setError(`${title(pathname)} kunne ikke uploades. Prøv igen.`);
       }
     }
+    wakeLock?.release();
     setUploading(null);
     router.refresh();
   }
@@ -195,7 +248,11 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
         ref={audioRef}
         preload="metadata"
         onLoadedMetadata={(e) => resume(e.currentTarget)}
-        onError={() => setPlayError(true)}
+        onError={() => {
+          setPlaying(false);
+          setPlayError(true);
+        }}
+        onEnded={playNext}
         onTimeUpdate={(e) => update(e.currentTarget)}
         onPlay={() => setPlaying(true)}
         onPause={() => {
@@ -209,7 +266,7 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
           <h2>{title(current)}</h2>
           {playError && (
             <p className="error" role="alert">
-              Filen kunne ikke afspilles. Tryk på den i listen for at prøve igen.
+              Kunne ikke afspilles. Tryk Afspil for at prøve igen.
             </p>
           )}
           <input
@@ -234,7 +291,7 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
             <button
               type="button"
               className="secondary"
-              aria-label="15 sekunder tilbage"
+              aria-label="−15 sekunder"
               onClick={() => seek(audioRef.current, time - 15)}
             >
               −15
@@ -242,20 +299,20 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
             <button
               type="button"
               className="main"
-              onClick={() => (playing ? audioRef.current!.pause() : audioRef.current!.play().catch(() => {}))}
+              onClick={() => (playing ? audioRef.current!.pause() : open(current))}
             >
               {playing ? "Pause" : "Afspil"}
             </button>
             <button
               type="button"
               className="secondary"
-              aria-label="30 sekunder frem"
+              aria-label="+30 sekunder"
               onClick={() => seek(audioRef.current, time + 30)}
             >
               +30
             </button>
           </div>
-          <div className="chips" role="group" aria-label="Hastighed">
+          <div className="chips speeds" role="group" aria-label="Hastighed">
             {SPEEDS.map((speed) => (
               <button key={speed} type="button" aria-pressed={rate === speed} onClick={() => changeRate(speed)}>
                 {speed.toLocaleString("da-DK")}×
@@ -273,7 +330,10 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
               file={file}
               progress={progress[file.pathname]}
               active={file.pathname === current}
-              onOpen={() => open(file.pathname)}
+              onOpen={() => {
+                open(file.pathname);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
               onDeleted={() => forget(file.pathname)}
             />
           ))}
@@ -282,10 +342,10 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
         <p className="muted">Ingen lydfiler endnu. Upload en lydbog eller et podcastafsnit herunder.</p>
       )}
 
-      <section className="card">
+      <section>
         {/* Ligner en knap. Det native felt er skjult, men labelen åbner det og kan nås med tastaturet. */}
         <label className="file">
-          Upload lydfiler
+          {uploading ? "Uploader …" : "Upload lydfiler"}
           <input
             type="file"
             accept="audio/*"
@@ -299,11 +359,19 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
             }}
           />
         </label>
+        {/* Altid i DOM'en, så skærmlæsere annoncerer, når en upload starter. Procenten læses fra progressbar'en. */}
+        <p className="muted" role="status">
+          {uploading && (
+            <>
+              Uploader {uploading.count > 1 && `${uploading.index} af ${uploading.count}: `}
+              {uploading.name} … <span aria-hidden="true">{uploading.percent} %</span>
+              <br />
+              Hold appen åben, til den er færdig.
+            </>
+          )}
+        </p>
         {uploading && (
           <>
-            <p className="muted">
-              Uploader {uploading.name} … {uploading.percent} %
-            </p>
             <div
               className="progress"
               role="progressbar"
@@ -334,7 +402,8 @@ type ItemProps = {
 
 // Hele titlen er en knap, der afspiller filen. Sletning kræver et ekstra tryk.
 function AudioItem({ file, progress, active, onOpen, onDeleted }: ItemProps) {
-  const [confirming, setConfirming] = useState(false);
+  // undefined: Slet er ikke brugt endnu. Ellers flyttes fokus til Annuller og tilbage til Slet.
+  const [confirming, setConfirming] = useState<boolean>();
   const name = title(file.pathname);
 
   return (
@@ -342,7 +411,7 @@ function AudioItem({ file, progress, active, onOpen, onDeleted }: ItemProps) {
       <button type="button" className="audio-open" aria-current={active || undefined} onClick={onOpen}>
         <strong>{name}</strong>
         <span className="muted">
-          {fileSize(file.size)} · {status(progress)}
+          {status(file, progress)}
         </span>
       </button>
       {confirming ? (
@@ -356,12 +425,18 @@ function AudioItem({ file, progress, active, onOpen, onDeleted }: ItemProps) {
           >
             Bekræft sletning
           </ActionButton>
-          <button type="button" className="secondary" onClick={() => setConfirming(false)}>
+          <button type="button" className="secondary" autoFocus onClick={() => setConfirming(false)}>
             Annuller
           </button>
         </div>
       ) : (
-        <button type="button" className="link" aria-label={`Slet ${name}`} onClick={() => setConfirming(true)}>
+        <button
+          type="button"
+          className="link"
+          autoFocus={confirming === false}
+          aria-label={`Slet ${name}`}
+          onClick={() => setConfirming(true)}
+        >
           Slet
         </button>
       )}

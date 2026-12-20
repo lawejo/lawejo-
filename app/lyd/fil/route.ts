@@ -6,7 +6,7 @@ import { issueSignedToken, presignUrl } from "@vercel/blob";
 // ikke: Next fjerner Content-Length, og så kan browseren ikke spole ud over det hentede.
 export async function GET(request: Request) {
   const pathname = new URL(request.url).searchParams.get("navn") ?? "";
-  if (!pathname.startsWith("lyd/")) return new Response(null, { status: 404 });
+  if (!/^lyd\/[^/]+$/.test(pathname)) return new Response(null, { status: 404 });
 
   // Tokenet må kun læse og gælder hele butikken ("*"), for SDK'et afkoder æøå og – forkert i et
   // token med ét filnavn. Den signerede URL gælder stadig kun den ene fil.
