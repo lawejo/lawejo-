@@ -56,15 +56,18 @@ export function ChargingCalculator() {
         </nav>
       </form>
 
-      <p className="result">{da(paid * number(price))} kr.</p>
+      <p className="result" aria-live="polite">
+        {da(paid * number(price))} kr.
+      </p>
       <p className="muted">
-        {da(toCar, 1)} kWh til bilen · {da(paid, 1)} kWh betalt · ca.{" "}
-        {Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)} t ` : ""}
-        {Math.round(minutes % 60)} min
+        {/* Hårde mellemrum, så tal og enhed ikke deles over to linjer. */}
+        {da(toCar, 1)}&nbsp;kWh til bilen · {da(paid, 1)}&nbsp;kWh betalt · ca.&nbsp;
+        {Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}\u00a0t\u00a0` : ""}
+        {Math.round(minutes % 60)}&nbsp;min
       </p>
       <p className="muted">
         Prisen hos Clever varierer med sted og tidspunkt, så tjek den aktuelle pris i Clever-appen. På lynlader falder
-        effekten over ca. 80 %, så det sidste stykke tager længere tid.
+        effekten over ca.&nbsp;80&nbsp;%, så det sidste stykke tager længere tid.
       </p>
     </section>
   );

@@ -293,6 +293,18 @@ input[type="range"] {
   height: 32px;
 }
 
+/* Skydere har ingen kant at farve, så de får en ring ved tastaturfokus. */
+input[type="range"]:focus-visible {
+  outline: 2px solid var(--moon);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+label strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
 input:focus,
 select:focus,
 textarea:focus {
@@ -357,6 +369,18 @@ button {
   color: var(--moon);
   background: color-mix(in srgb, var(--moon) 16%, transparent);
   font-weight: 600;
+}
+
+form .chips {
+  margin: 0; /* formularens mellemrum er nok */
+}
+
+/* "← Værktøjer" over overskriften. Højere trykflade uden at skubbe overskriften ned. */
+.back {
+  display: inline-block;
+  padding: 11px 0;
+  margin: -11px 0 -3px;
+  text-decoration: none;
 }
 
 .hero {

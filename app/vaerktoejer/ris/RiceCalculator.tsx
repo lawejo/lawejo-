@@ -35,7 +35,7 @@ export function RiceCalculator() {
         </label>
       </form>
 
-      <p className="result">
+      <p className="result" aria-live="polite">
         {(water / 100).toLocaleString("da-DK")} dl vand <span className="muted">({water} ml)</span>
       </p>
       <p className="muted">

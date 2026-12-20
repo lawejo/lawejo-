@@ -26,12 +26,12 @@ function firstYear(principal: number, ratePct: number, years: number) {
 
 // Skyderne: nøgle, tekst, min, max, trin og hvordan værdien vises.
 const FIELDS = [
-  { key: "price", label: "Købspris", min: 1_000_000, max: 10_000_000, step: 50_000, unit: " kr.", full: true },
+  { key: "price", label: "Købspris", min: 1_000_000, max: 10_000_000, step: 50_000, unit: " kr." },
   { key: "down", label: "Udbetaling", min: 5, max: 50, step: 1, unit: " %" },
   { key: "borrowers", label: "Låntagere", min: 1, max: 2, step: 1, unit: "" },
   { key: "rate", label: "Realkredit rente", min: 0, max: 8, step: 0.1, unit: " %" },
   { key: "fee", label: "Bidragssats", min: 0, max: 1.5, step: 0.05, unit: " %" },
-  { key: "years", label: "Realkredit løbetid", min: 10, max: 30, step: 1, unit: " år", full: true },
+  { key: "years", label: "Realkredit løbetid", min: 10, max: 30, step: 1, unit: " år" },
   { key: "bankRate", label: "Banklån rente", min: 0, max: 12, step: 0.1, unit: " %" },
   { key: "bankYears", label: "Banklån løbetid", min: 5, max: 30, step: 1, unit: " år" },
 ] as const;
@@ -67,23 +67,32 @@ export function MortgageCalculator() {
   return (
     <section className="card">
       <form onSubmit={(e) => e.preventDefault()}>
-        {FIELDS.map(({ key, label, min, max, step, unit, ...rest }) => (
-          <label key={key} className={"full" in rest ? "full" : undefined}>
-            {label}: {v[key].toLocaleString("da-DK")}
-            {unit}
+        {/* Fuld bredde på alle skydere, så hvert trin er til at ramme med en finger. */}
+        {FIELDS.map(({ key, label, min, max, step, unit }) => (
+          <label key={key} className="full">
+            <span>
+              {label}:{" "}
+              <strong>
+                {v[key].toLocaleString("da-DK")}
+                {unit}
+              </strong>
+            </span>
             <input
               type="range"
               min={min}
               max={max}
               step={step}
               value={v[key]}
+              aria-valuetext={`${v[key].toLocaleString("da-DK")}${unit}`}
               onChange={(e) => setV({ ...v, [key]: Number(e.target.value) })}
             />
           </label>
         ))}
       </form>
 
-      <p className="result">{da(monthly)} kr./md.</p>
+      <p className="result" aria-live="polite">
+        {da(monthly)} kr./md.
+      </p>
       <p>Ca. {da(monthly - deduction / 12)} kr./md. efter rentefradrag</p>
       <p className="muted">
         Realkredit {da(mortgage)} kr. · banklån {da(bankLoan)} kr. · udbetaling {da(downPayment)} kr.

@@ -82,7 +82,7 @@ export function PaceCalculator() {
         )}
       </form>
 
-      <p className="result">
+      <p className="result" aria-live="polite">
         {mode === "pace"
           ? paceSeconds
             ? `${format(paceSeconds)}/km`
