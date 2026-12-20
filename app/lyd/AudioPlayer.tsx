@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { useRouter } from "next/navigation";
 import { upload } from "@vercel/blob/client";
 import { ActionButton } from "@/components/ActionButton";
-import { deleteAudio } from "./actions";
+import { deleteAllAudio, deleteAudio } from "./actions";
 
 type AudioFile = { pathname: string; size: number };
 type Progress = { position: number; duration: number; playedAt: number };
@@ -137,6 +137,7 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [busy, setBusy] = useState<Busy | null>(null);
+  const [confirmAll, setConfirmAll] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [playError, setPlayError] = useState(false);
@@ -492,7 +493,29 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
               Komprimér {uncompressed.length} eksisterende
             </button>
           )}
+          {files.length > 0 && !busy && !confirmAll && (
+            <button type="button" onClick={() => setConfirmAll(true)}>
+              Slet alle
+            </button>
+          )}
         </div>
+        {confirmAll && (
+          <div className="check-buttons">
+            <ActionButton
+              className="main danger"
+              action={async () => {
+                await deleteAllAudio();
+                if (current) forget(current);
+                setConfirmAll(false);
+              }}
+            >
+              Slet alle {files.length} filer
+            </ActionButton>
+            <button type="button" className="secondary" autoFocus onClick={() => setConfirmAll(false)}>
+              Annuller
+            </button>
+          </div>
+        )}
         {/* Altid i DOM'en, så skærmlæsere annoncerer, når arbejdet starter. Procenten læses fra progressbar'en. */}
         <p className="muted" role="status">
           {busy ? (
