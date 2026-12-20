@@ -88,22 +88,10 @@ function RunItem({ run, today, open = false }: { run: Run; today: string; open?:
 
       {run.planNote && <p className="muted">{run.planNote}</p>}
 
-      <ActionForm action={updateRun.bind(null, run.id)} label="Gem">
-        <label>
-          Dato
-          <input name="date" type="date" defaultValue={run.date} required />
-        </label>
-        <label>
-          Status
-          <select name="status" defaultValue={run.status || "Planlagt"}>
-            <option>Planlagt</option>
-            <option>Gennemført</option>
-            <option>Sprunget over</option>
-          </select>
-        </label>
+      <ActionForm action={updateRun.bind(null, run.id, run.planKm)} label="Gem">
         <label>
           Km
-          <input name="km" inputMode="decimal" defaultValue={run.km ?? run.planKm ?? ""} />
+          <input name="km" inputMode="decimal" defaultValue={run.km ?? ""} placeholder={String(run.planKm ?? "")} />
         </label>
         <label>
           Tid
@@ -120,6 +108,18 @@ function RunItem({ run, today, open = false }: { run: Run; today: string; open?:
         <label className="full">
           Knæsmerte (0–10)
           <input name="knee" inputMode="numeric" defaultValue={run.knee ?? ""} />
+        </label>
+        <label>
+          Dato
+          <input name="date" type="date" defaultValue={run.date} required />
+        </label>
+        <label>
+          Status
+          <select name="status" defaultValue={run.status || "Planlagt"}>
+            <option>Planlagt</option>
+            <option>Gennemført</option>
+            <option>Sprunget over</option>
+          </select>
         </label>
         <label className="full">
           Note
