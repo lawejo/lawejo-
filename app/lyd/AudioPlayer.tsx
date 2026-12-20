@@ -209,11 +209,13 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
     // iOS stopper uploaden, hvis skærmen slukker. Hold den tændt, hvor det understøttes.
     const wakeLock = await navigator.wakeLock?.request("screen").catch(() => null);
     const failed: string[] = [];
+    const skipped: string[] = [];
     for (const [i, file] of chosen.entries()) {
       // # ? % og \ ødelægger Blob-URL'en, så de bliver til _ (vises som mellemrum). æøå og – bevares.
       const pathname = `lyd/${file.name.replace(/[#?%\\]/g, "_")}`;
+      // Filer, der allerede findes, springes over, så man kan vælge en hel mappe igen og kun få de manglende.
       if (files.some((f) => f.pathname === pathname)) {
-        setError(`${title(pathname)} findes allerede. Slet den først, hvis du vil uploade den igen.`);
+        skipped.push(title(pathname));
         continue;
       }
       const report = (percent: number) =>
@@ -237,7 +239,11 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
         }
       }
     }
-    if (failed.length) setError(`Kunne ikke uploades: ${failed.join(", ")}. Prøv igen.`);
+    const notes = [
+      skipped.length && (skipped.length === 1 ? `${skipped[0]} findes allerede.` : `${skipped.length} fandtes allerede og blev sprunget over.`),
+      failed.length && `Kunne ikke uploades: ${failed.join(", ")}. Prøv igen.`,
+    ];
+    setError(notes.filter(Boolean).join(" "));
     wakeLock?.release();
     setUploading(null);
     router.refresh();
