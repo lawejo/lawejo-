@@ -56,8 +56,8 @@ function Week({ week, runs, today, nextId, open, past }: WeekProps) {
       <summary>
         <h2>Uge {week}</h2>
         <span className="muted">
-          {done > 0 && `${round(done)} / `}
-          {round(planned)} km
+          {done > 0 && `${km(done)} / `}
+          {km(planned)} km
         </span>
         <div className="progress">
           <span style={{ width: `${Math.min(100, (done / planned) * 100 || 0)}%` }} />
@@ -80,8 +80,11 @@ function RunItem({ run, today, open = false }: { run: Run; today: string; open?:
         <strong className={run.type === "Tempo" ? "type-tempo" : undefined}>{run.title}</strong>
         <StatusBadge status={run.status} />
         <span className="muted">
-          {dayLabel(run.date, today)} · {run.planKm} km
-          {run.hrTarget && ` · puls ${run.hrTarget}`}
+          {dayLabel(run.date, today)} · {km(run.km ?? run.planKm ?? 0)} km
+          {/* Gennemførte pas viser den faktiske snitpuls med målet i parentes. Hårde mellemrum holder pulsen samlet. */}
+          {run.avgHr
+            ? ` · puls\u00a0${run.avgHr}${run.hrTarget && `\u00a0(${hr(run.hrTarget)})`}`
+            : run.hrTarget && ` · puls\u00a0${hr(run.hrTarget)}`}
         </span>
         <span className="muted">{runPace}</span>
       </summary>
@@ -135,6 +138,12 @@ function StatusBadge({ status }: { status: string }) {
   return <span className={`badge ${className}`}>{status || "Planlagt"}</span>;
 }
 
-function round(km: number) {
-  return Math.round(km * 10) / 10;
+// Km med én decimal og dansk komma: 17,6
+function km(value: number) {
+  return (Math.round(value * 10) / 10).toLocaleString("da-DK");
+}
+
+// "158–163" må ikke knække ved tankestregen.
+function hr(target: string) {
+  return target.replace("–", "\u2011");
 }

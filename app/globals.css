@@ -364,7 +364,7 @@ button {
 }
 
 .week.past {
-  opacity: 0.55;
+  opacity: 0.8; /* lavere giver for lav kontrast på teksten */
 }
 
 button:disabled {
@@ -414,15 +414,16 @@ button.saved {
   gap: 12px;
 }
 
-.habit p {
+/* Tætte linjer i kort. :where holder vægten lav, så klasser som .result og .eyebrow beholder deres egen margin. */
+:where(.card) p {
   margin: 6px 0;
 }
 
 /* Én prik pr. dag i målperioden. */
 .chain {
   display: grid;
-  grid-template-columns: repeat(15, 1fr);
-  gap: 3px;
+  grid-template-columns: repeat(11, 1fr); /* ca. 27 px pr. dag på en telefon */
+  gap: 4px;
   margin: 10px 0;
 }
 
@@ -444,12 +445,17 @@ button.saved {
 
 .chain .miss,
 .legend .miss {
-  background: color-mix(in srgb, var(--skipped) 30%, transparent);
+  background: color-mix(in srgb, var(--skipped) 55%, transparent);
 }
 
+/* Fridag er stribet, så den kan skelnes fra glemt uden at se forskel på farver. */
 .chain .skip,
 .legend .skip {
-  background: color-mix(in srgb, var(--muted) 40%, transparent);
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--muted) 45%, transparent) 0 3px,
+    transparent 3px 6px
+  );
 }
 
 .chain .open,
@@ -500,13 +506,13 @@ button.failed {
 .chain span {
   display: grid;
   place-items: center;
-  font-size: 0.55rem;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 
 .chain .done,
 .chain .partial {
-  color: var(--sky-mid);
+  color: #05070f;
 }
 
 .private-toggle {
@@ -527,7 +533,7 @@ button.failed {
   border: 0;
   border-radius: 3px;
   aspect-ratio: 1;
-  font-size: 0.55rem;
+  font-size: 0.75rem;
   font-weight: 400;
   color: var(--text);
 }

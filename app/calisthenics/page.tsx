@@ -83,14 +83,25 @@ function ExerciseItem({ exercise, session, today, entries }: ExerciseItemProps) 
           {exercise.variation}
           {exercise.dose && ` · ${exercise.dose}`}
         </span>
-        <span className="muted">{last && `Sidst ${last.sets}`}</span>
+        {/* Dagens sæt, når øvelsen er logget i dag, så man kan se, hvad der mangler i passet. */}
+        <span className="muted">
+          {logged.length > 0
+            ? `✓ ${logged.map((entry) => entry.sets).join(", ")}`
+            : last && (
+                <>
+                  Sidst{" "}
+                  {!checkOnly && (
+                    <>
+                      {last.sets}
+                      <br />
+                    </>
+                  )}
+                  {dayLabel(last.date, today)}
+                </>
+              )}
+        </span>
       </summary>
 
-      {last && (
-        <p className="muted">
-          Sidst: <strong>{last.sets}</strong> · {dayLabel(last.date, today)}
-        </p>
-      )}
       {heights.size > 0 && (
         <p className="muted">
           Ringhøjde sidst: {[...heights].map(([area, height]) => `${area} ${height}`).join(" · ")}
@@ -111,7 +122,7 @@ function ExerciseItem({ exercise, session, today, entries }: ExerciseItemProps) 
         <ActionForm action={logExercise.bind(null, exercise.id, session)} label="Log">
           <label>
             Sæt × reps / s
-            <input name="sets" placeholder="8/8/7" required />
+            <input name="sets" placeholder={last?.sets ?? "8/8/7"} required />
           </label>
           <label>
             RIR

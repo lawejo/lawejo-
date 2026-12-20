@@ -98,60 +98,15 @@ export function HabitCard({ habit, stats, entries, today, children }: Props) {
         {notStarted
           ? `Starter om ${daysUntil(habit.start, today)} dage`
           : [
-              `Dag ${stats.day} af ${habit.goalDays}`,
+              stats.succeeded ? `Dag ${stats.day} · mål nået` : `Dag ${stats.day} af ${habit.goalDays}`,
               current > 0 && `🔥 ${current} ${current === 1 ? "dag" : "dage"} i træk`,
               stats.rate !== null && `${percent(stats.rate)} klaret`,
-              `vanestyrke ${percent(stats.strength)}`,
             ]
               .filter(Boolean)
               .join(" · ")}
       </p>
 
-      <div className="chain">
-        {visible.map(({ date, state }) =>
-          state === "future" ? (
-            <span key={date} className={state} title={date}>
-              {Number(date.slice(8))}
-            </span>
-          ) : (
-            <button
-              key={date}
-              type="button"
-              className={`${state} ${date === selected && date !== today ? "selected" : ""}`}
-              title={date}
-              aria-label={`Registrér for ${dayName(date)}`}
-              aria-pressed={date === selected}
-              onClick={() => setSelected(date)}
-            >
-              {Number(date.slice(8))}
-            </button>
-          ),
-        )}
-      </div>
-
-      <div className="chain-tools">
-        <details>
-          <summary className="muted">ⓘ Forklaring</summary>
-          <ul className="legend">
-            {LEGEND.map(([state, label]) => (
-              <li key={state}>
-                <span className={state} /> {label}
-              </li>
-            ))}
-          </ul>
-          <p className="muted">Tryk på en tidligere dag for at registrere den.</p>
-          <p className="muted">
-            Fridag tæller hverken med eller imod: den springes over i procent og vanestyrke og bryder ikke streaken.
-          </p>
-          <p className="muted">Vanestyrke vægter de seneste dage mest. En glemt dag trækker ned uden at nulstille.</p>
-        </details>
-        {days.length > RECENT_DAYS && (
-          <button type="button" className="link" onClick={() => setShowAll(!showAll)}>
-            {showAll ? `Vis kun ${RECENT_DAYS} dage` : "Vis hele perioden"}
-          </button>
-        )}
-      </div>
-
+      {/* En vane, der ikke er startet, viser kun titel og nedtælling. */}
       {!notStarted && (
         <>
           {selected !== today && (
@@ -198,6 +153,54 @@ export function HabitCard({ habit, stats, entries, today, children }: Props) {
             </button>
           </div>
           {failed && <p className="error">Kunne ikke gemme. Prøv igen.</p>}
+
+          <div className="chain">
+            {visible.map(({ date, state }) =>
+              state === "future" ? (
+                <span key={date} className={state} title={date}>
+                  {Number(date.slice(8))}
+                </span>
+              ) : (
+                <button
+                  key={date}
+                  type="button"
+                  className={`${state} ${date === selected && date !== today ? "selected" : ""}`}
+                  title={date}
+                  aria-label={`${dayName(date)}: ${LEGEND.find(([s]) => s === state)?.[1]}`}
+                  aria-pressed={date === selected}
+                  onClick={() => setSelected(date)}
+                >
+                  {Number(date.slice(8))}
+                </button>
+              ),
+            )}
+          </div>
+
+          <div className="chain-tools">
+            <details>
+              <summary className="muted">ⓘ Forklaring</summary>
+              <ul className="legend">
+                {LEGEND.map(([state, label]) => (
+                  <li key={state}>
+                    <span className={state} /> {label}
+                  </li>
+                ))}
+              </ul>
+              <p className="muted">Tryk på en tidligere dag for at registrere den.</p>
+              <p className="muted">
+                Fridag tæller hverken med eller imod: den springes over i procent og vanestyrke og bryder ikke streaken.
+              </p>
+              <p className="muted">
+                Vanestyrke: {percent(stats.strength)}. Den vægter de seneste dage mest. En glemt dag trækker ned uden
+                at nulstille.
+              </p>
+            </details>
+            {days.length > RECENT_DAYS && (
+              <button type="button" className="link" onClick={() => setShowAll(!showAll)}>
+                {showAll ? `Vis kun ${RECENT_DAYS} dage` : "Vis hele perioden"}
+              </button>
+            )}
+          </div>
         </>
       )}
 
