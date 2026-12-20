@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { upload } from "@vercel/blob/client";
 import { ActionButton } from "@/components/ActionButton";
 import { deleteAllAudio, deleteAudio } from "./actions";
 import { STORAGE_LIMIT } from "./limit";
@@ -56,11 +55,11 @@ const fileSize = (bytes: number) =>
     ? `${(bytes / 1024 / MB).toLocaleString("da-DK", { maximumFractionDigits: 1 })} GB`
     : `${(bytes / MB).toLocaleString("da-DK", { maximumFractionDigits: bytes < 10 * MB ? 1 : 0 })} MB`;
 
-// Blob-fejl på engelsk bliver til en kort dansk årsag. Den mest almindelige er det fulde lager.
-const FULL = "Ikke plads på lageret (højst 900 MB)";
+// Fejl bliver til en kort dansk årsag. Den mest almindelige er det fulde lager.
+const FULL = `Ikke plads på lageret (højst ${fileSize(STORAGE_LIMIT)})`;
 function reason(e: unknown) {
-  const message = e instanceof Error ? e.message.replace(/^Vercel Blob: /, "") : "Ukendt fejl";
-  return /quota|ikke plads|exceed|too large/i.test(message) ? FULL : message;
+  const message = e instanceof Error ? e.message : "Ukendt fejl";
+  return /ikke plads/i.test(message) ? FULL : message;
 }
 
 // Én linje pr. årsag med antal filer, så 25 ens fejl ikke står 25 gange. Navne vises kun, når der er få.
@@ -73,26 +72,40 @@ function failureText(failed: { name: string; reason: string }[], verb: string) {
   return [...groups].map(([why, list]) => `${why}: ${names(list)} blev ikke ${verb}.`).join(" ");
 }
 
+// Serveren tjekker pladsen og giver en signeret URL. Så går filen direkte fra browseren til R2.
+// XMLHttpRequest bruges, fordi fetch() ikke melder fremskridt for uploads.
+async function upload(pathname: string, body: Blob, onProgress: (percent: number) => void) {
+  // .m4b (lydbøger) kendes ikke altid som lyd.
+  const contentType = /\.m4b$/i.test(pathname) ? "audio/mp4" : body.type;
+  const response = await fetch("/lyd/upload", {
+    method: "POST",
+    body: JSON.stringify({ pathname, size: body.size, contentType }),
+  });
+  const { url, error } = await response.json();
+  if (!response.ok) throw new Error(error);
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    xhr.setRequestHeader("Content-Type", contentType);
+    xhr.upload.onprogress = (e) => onProgress(Math.round((e.loaded / e.total) * 100));
+    xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error(`Upload fejlede (${xhr.status})`)));
+    xhr.onerror = () => reject(new Error("Upload fejlede (netværk)"));
+    xhr.send(body);
+  });
+}
+
 // Ved mange filer i træk fejler en enkelt af og til, så hver fil prøves to gange.
 async function send(pathname: string, body: Blob, onProgress: (percent: number) => void) {
   for (let attempt = 1; ; attempt++) {
     try {
-      // Filen går direkte fra browseren til Vercel Blob. Store filer sendes i dele, der prøves igen ved fejl.
-      return await upload(pathname, body, {
-        access: "private",
-        handleUploadUrl: "/lyd/upload",
-        multipart: body.size > 100 * MB,
-        // .m4b (lydbøger) kendes ikke altid som lyd ud fra endelsen.
-        contentType: /\.m4b$/i.test(pathname) ? "audio/mp4" : undefined,
-        onUploadProgress: ({ percentage }) => onProgress(Math.round(percentage)),
-      });
+      return await upload(pathname, body, onProgress);
     } catch (e) {
       if (attempt === 2 || reason(e) === FULL) throw e;
     }
   }
 }
 
-// # ? % og \ ødelægger Blob-URL'en, så de bliver til _ (vises som mellemrum). æøå og – bevares.
+// # ? % og \ ødelægger filens URL, så de bliver til _ (vises som mellemrum). æøå og – bevares.
 const safeName = (name: string) => name.replace(/[#?%\\]/g, "_");
 
 // Komprimerer tale, hvis det sparer mindst en femtedel. Ellers bevares originalen, men får også ".tale" i navnet,
@@ -268,7 +281,7 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
     setCurrent(null); // rydder også låseskærmen
   }
 
-  // Serveren afviser filer, der ikke kan være der, men uden en læsbar årsag. Derfor tjekkes pladsen også her.
+  // Serveren afviser filer, der ikke er plads til. Pladsen tjekkes også her, så de ikke sendes forgæves.
   const used = useRef(0);
   async function sendIfRoom(pathname: string, body: Blob, onProgress: (percent: number) => void) {
     if (used.current + body.size > STORAGE_LIMIT) throw new Error("Ikke plads");
@@ -349,7 +362,7 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
         let saved = 0;
         if (!target) {
           report("Henter", 0);
-          const response = await fetch(`/lyd/fil?navn=${encodeURIComponent(file.pathname)}&hent=1`);
+          const response = await fetch(`/lyd/fil?navn=${encodeURIComponent(file.pathname)}`);
           if (!response.ok) throw new Error("Kunne ikke hentes");
           const source = await response.blob();
           const result = await prepare(source, file.pathname.slice(4), (p) => report("Komprimerer", p));

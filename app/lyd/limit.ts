@@ -1,3 +1,2 @@
-// Vercel Blob på gratis-planen sætter hele lageret på pause, når det kommer over 1 GB (1.000.000.000 bytes),
-// og så kan intet læses eller skrives. Derfor stoppes uploads et godt stykke før.
-export const STORAGE_LIMIT = 900 * 1024 * 1024; // 900 MB, som siden viser det (ca. 944 mio. bytes)
+// Cloudflare R2 er gratis op til 10 GB. Uploads stoppes et godt stykke før, så lageret aldrig koster noget.
+export const STORAGE_LIMIT = 9 * 1024 * 1024 * 1024; // 9 GB, som siden viser det (ca. 9,7 mia. bytes)

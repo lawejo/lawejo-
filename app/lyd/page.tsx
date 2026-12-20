@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { list } from "@vercel/blob";
 import { AudioPlayer } from "./AudioPlayer";
+import { listFiles } from "./r2";
 
 export default function LydPage() {
   return (
@@ -16,8 +16,5 @@ export default function LydPage() {
 
 async function Library() {
   await connection();
-  // Ét kald giver op til 1.000 filer, hvilket er rigeligt her.
-  const { blobs } = await list({ prefix: "lyd/" });
-  const files = blobs.map(({ pathname, size }) => ({ pathname, size }));
-  return <AudioPlayer files={files} />;
+  return <AudioPlayer files={await listFiles("lyd/")} />;
 }

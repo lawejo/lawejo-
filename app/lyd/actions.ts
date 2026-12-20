@@ -2,8 +2,8 @@
 
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
-import { del, list } from "@vercel/blob";
 import { AUTH_COOKIE, isValidSession } from "@/lib/auth";
+import { deleteFile, listFiles } from "./r2";
 
 // proxy.ts kræver login, men sletning tjekkes også her, da den ikke kan fortrydes.
 async function requireLogin() {
@@ -13,18 +13,14 @@ async function requireLogin() {
 export async function deleteAudio(pathname: string) {
   await requireLogin();
   if (!/^lyd\/[^/]+$/.test(pathname)) throw new Error("Kun filer i lyd/ kan slettes");
-  await del(pathname);
+  await deleteFile(pathname);
   refresh();
 }
 
 // Sletter alle lydfiler, fx for at komme under lagerets grænse og starte forfra.
 export async function deleteAllAudio() {
   await requireLogin();
-  let cursor: string | undefined;
-  do {
-    const page = await list({ prefix: "lyd/", cursor });
-    if (page.blobs.length) await del(page.blobs.map((b) => b.pathname));
-    cursor = page.cursor;
-  } while (cursor);
+  const files = await listFiles("lyd/");
+  await Promise.all(files.map((f) => deleteFile(f.pathname)));
   refresh();
 }
