@@ -19,6 +19,8 @@ const STORAGE_KEY = "lyd";
 const readStore = () => localStorage.getItem(STORAGE_KEY) ?? "{}";
 const SPEED_KEY = "lyd-hastighed";
 const readSpeed = () => localStorage.getItem(SPEED_KEY) ?? "1";
+const COMPRESS_KEY = "lyd-komprimer";
+const readCompress = () => localStorage.getItem(COMPRESS_KEY) !== "nej";
 
 function subscribe(onChange: () => void) {
   window.addEventListener("storage", onChange);
@@ -40,12 +42,72 @@ function writeProgress(pathname: string, progress: Progress | null) {
 // De sidste 30 sekunder er typisk outro, så filen tæller som hørt.
 const isDone = (p?: Progress) => !!p && p.duration - p.position < 30;
 
-// "lyd/Min_bog – kapitel 1.mp3" → "Min bog – kapitel 1"
+// Filer, der har været gennem komprimeringen, hedder "….tale.mp3" (eller "….tale.m4a", hvis det ikke sparede
+// noget). list() giver kun navn og størrelse, så navnet er det eneste, der viser, hvad der mangler.
+const isProcessed = (pathname: string) => /\.tale\.[^.]+$/.test(pathname);
+
+// "lyd/Min_bog – kapitel 1.tale.mp3" → "Min bog – kapitel 1"
 const title = (pathname: string) =>
-  pathname.slice(4).replace(/\.[^.]+$/, "").replace(/[_\s]+/g, " ").trim();
+  pathname.slice(4).replace(/(\.tale)?\.[^.]+$/, "").replace(/[_\s]+/g, " ").trim();
 
 const fileSize = (bytes: number) =>
-  `${(bytes / MB).toLocaleString("da-DK", { maximumFractionDigits: bytes < 10 * MB ? 1 : 0 })} MB`;
+  bytes >= 1024 * MB
+    ? `${(bytes / 1024 / MB).toLocaleString("da-DK", { maximumFractionDigits: 1 })} GB`
+    : `${(bytes / MB).toLocaleString("da-DK", { maximumFractionDigits: bytes < 10 * MB ? 1 : 0 })} MB`;
+
+// Blob-fejl på engelsk bliver til en kort dansk årsag. Den mest almindelige er det fulde lager.
+const FULL = "Lageret er fuldt (1 GB på gratis-planen)";
+function reason(e: unknown) {
+  const message = e instanceof Error ? e.message.replace(/^Vercel Blob: /, "") : "Ukendt fejl";
+  return /quota/i.test(message) ? FULL : message;
+}
+
+// Én linje pr. årsag med antal filer, så 25 ens fejl ikke står 25 gange. Navne vises kun, når der er få.
+function names(list: string[]) {
+  return list.length <= 3 ? list.join(", ") : `${list.length} filer`;
+}
+function failureText(failed: { name: string; reason: string }[], verb: string) {
+  const groups = new Map<string, string[]>();
+  for (const f of failed) groups.set(f.reason, [...(groups.get(f.reason) ?? []), f.name]);
+  return [...groups].map(([why, list]) => `${why}: ${names(list)} blev ikke ${verb}.`).join(" ");
+}
+
+// Ved mange filer i træk fejler en enkelt af og til, så hver fil prøves to gange.
+async function send(pathname: string, body: Blob, onProgress: (percent: number) => void) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      // Filen går direkte fra browseren til Vercel Blob. Store filer sendes i dele, der prøves igen ved fejl.
+      return await upload(pathname, body, {
+        access: "private",
+        handleUploadUrl: "/lyd/upload",
+        multipart: body.size > 100 * MB,
+        // .m4b (lydbøger) kendes ikke altid som lyd ud fra endelsen.
+        contentType: /\.m4b$/i.test(pathname) ? "audio/mp4" : undefined,
+        onUploadProgress: ({ percentage }) => onProgress(Math.round(percentage)),
+      });
+    } catch (e) {
+      if (attempt === 2 || reason(e) === FULL) throw e;
+    }
+  }
+}
+
+// # ? % og \ ødelægger Blob-URL'en, så de bliver til _ (vises som mellemrum). æøå og – bevares.
+const safeName = (name: string) => name.replace(/[#?%\\]/g, "_");
+
+// Komprimerer tale, hvis det sparer mindst en femtedel. Ellers bevares originalen, men får også ".tale" i navnet,
+// så den ikke prøves igen. Kan filen ikke afkodes, bevares den uændret (og kan prøves igen fra en computer).
+async function prepare(source: Blob, name: string, onProgress: (percent: number) => void) {
+  const base = `lyd/${safeName(name).replace(/\.[^.]+$/, "")}`;
+  const ext = name.match(/\.[^.]+$/)?.[0] ?? "";
+  const { compressSpeech } = await import("./compress"); // MP3-koderen hentes først, når den skal bruges
+  const mp3 = await compressSpeech(source, onProgress);
+  if (!mp3) return { body: source, pathname: base + ext, decoded: false };
+  if (mp3.size < source.size * 0.8) return { body: mp3, pathname: `${base}.tale.mp3`, decoded: true };
+  return { body: source, pathname: `${base}.tale${ext}`, decoded: true };
+}
+
+type Busy = { phase: string; name: string; percent: number; index: number; count: number };
+type Job = { name: string; run: (report: (phase: string, percent: number) => void) => Promise<number> };
 
 function status(file: AudioFile, p?: Progress) {
   if (!p) return `${fileSize(file.size)} · Ny`; // længden kendes først, når filen er åbnet
@@ -74,14 +136,15 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [uploading, setUploading] = useState<{ name: string; percent: number; index: number; count: number } | null>(
-    null,
-  );
+  const [busy, setBusy] = useState<Busy | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [playError, setPlayError] = useState(false);
   const stored = useSyncExternalStore(subscribe, readStore, () => "{}");
   const progress = useMemo(() => JSON.parse(stored) as Record<string, Progress>, [stored]);
   const rate = Number(useSyncExternalStore(subscribe, readSpeed, () => "1"));
+  const compress = useSyncExternalStore(subscribe, readCompress, () => true);
+  const uncompressed = files.filter((f) => !isProcessed(f.pathname));
 
   // Titelrækkefølge med tal sorteret som tal (kapitel 2 før 10). Det, man er i gang med, står i afspilleren.
   const sorted = [...files].sort((a, b) => title(a.pathname).localeCompare(title(b.pathname), "da", { numeric: true }));
@@ -203,50 +266,104 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
     setCurrent(null); // rydder også låseskærmen
   }
 
-  async function uploadFiles(list: FileList | null) {
+  // Kører filerne én ad gangen med status, holder skærmen tændt og samler fejl og sparet plads til sidst.
+  async function runJobs(jobs: Job[], verb: string, note = () => "") {
     setError("");
-    const chosen = Array.from(list ?? []);
-    // iOS stopper uploaden, hvis skærmen slukker. Hold den tændt, hvor det understøttes.
+    setNotice("");
+    // iOS stopper arbejdet, hvis skærmen slukker. Hold den tændt, hvor det understøttes.
     const wakeLock = await navigator.wakeLock?.request("screen").catch(() => null);
-    const failed: string[] = [];
-    const skipped: string[] = [];
-    for (const [i, file] of chosen.entries()) {
-      // # ? % og \ ødelægger Blob-URL'en, så de bliver til _ (vises som mellemrum). æøå og – bevares.
-      const pathname = `lyd/${file.name.replace(/[#?%\\]/g, "_")}`;
-      // Filer, der allerede findes, springes over, så man kan vælge en hel mappe igen og kun få de manglende.
-      if (files.some((f) => f.pathname === pathname)) {
-        skipped.push(title(pathname));
+    const failed: { name: string; reason: string }[] = [];
+    let saved = 0;
+    for (const [i, job] of jobs.entries()) {
+      // Er lageret fuldt, fejler resten også, så de springes over i stedet for at blive komprimeret forgæves.
+      if (failed.some((f) => f.reason === FULL)) {
+        failed.push({ name: job.name, reason: FULL });
         continue;
       }
-      const report = (percent: number) =>
-        setUploading({ name: title(pathname), percent, index: i + 1, count: chosen.length });
-      report(0);
-      // Ved mange filer i træk fejler en enkelt af og til, så hver fil prøves to gange.
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        try {
-          // Filen går direkte fra browseren til Vercel Blob. Store filer sendes i dele, der prøves igen ved fejl.
-          await upload(pathname, file, {
-            access: "private",
-            handleUploadUrl: "/lyd/upload",
-            multipart: file.size > 100 * MB,
-            // .m4b (lydbøger) kendes ikke altid som lyd ud fra endelsen.
-            contentType: /\.m4b$/i.test(file.name) ? "audio/mp4" : undefined,
-            onUploadProgress: ({ percentage }) => report(Math.round(percentage)),
-          });
-          break;
-        } catch (e) {
-          if (attempt === 2) failed.push(`${title(pathname)} (${e instanceof Error ? e.message : "ukendt fejl"})`);
-        }
+      // Upload-fremskridt kommer forsinket (throttle), så meldinger efter jobbets afslutning ignoreres.
+      let running = true;
+      try {
+        saved += await job.run(
+          (phase, percent) => running && setBusy({ phase, name: job.name, percent, index: i + 1, count: jobs.length }),
+        );
+      } catch (e) {
+        failed.push({ name: job.name, reason: reason(e) });
       }
+      running = false;
     }
-    const notes = [
-      skipped.length && (skipped.length === 1 ? `${skipped[0]} findes allerede.` : `${skipped.length} fandtes allerede og blev sprunget over.`),
-      failed.length && `Kunne ikke uploades: ${failed.join(", ")}. Prøv igen.`,
-    ];
-    setError(notes.filter(Boolean).join(" "));
     wakeLock?.release();
-    setUploading(null);
+    setBusy(null);
+    setError([note(), failureText(failed, verb)].filter(Boolean).join(" "));
+    if (saved > 0) setNotice(`Sparede ${fileSize(saved)}.`);
     router.refresh();
+    return failed;
+  }
+
+  function uploadFiles(list: FileList | null) {
+    const chosen = Array.from(list ?? []);
+    // Filer, der allerede findes (også komprimeret), springes over, så man kan vælge en hel mappe igen.
+    const isNew = (file: File) => !files.some((f) => title(f.pathname) === title(`lyd/${safeName(file.name)}`));
+    const skipped = chosen.length - chosen.filter(isNew).length;
+    const raw: string[] = [];
+    const jobs = chosen.filter(isNew).map((file) => ({
+      name: title(`lyd/${safeName(file.name)}`),
+      run: async (report: (phase: string, percent: number) => void) => {
+        const { body, pathname, decoded } = compress
+          ? await prepare(file, file.name, (p) => report("Komprimerer", p))
+          : { body: file, pathname: `lyd/${safeName(file.name)}`, decoded: true };
+        if (!decoded) raw.push(title(pathname));
+        await send(pathname, body, (p) => report("Uploader", p));
+        return file.size - body.size;
+      },
+    }));
+    return runJobs(jobs, "uploadet", () =>
+      [
+        skipped === 1 ? "1 fil fandtes allerede." : skipped ? `${skipped} fandtes allerede og blev sprunget over.` : "",
+        raw.length ? `${names(raw)} kunne ikke komprimeres og blev uploadet ukomprimeret.` : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+  }
+
+  // Henter hver ukomprimeret fil, komprimerer og uploader den og sletter så originalen. Afbrydes det,
+  // kan det startes igen: findes den komprimerede udgave allerede, slettes kun originalen.
+  // Mindste fil først: er lageret fuldt, kræver den mindst ledig plads, og hver fil frigiver mere.
+  async function compressExisting() {
+    const jobs = [...uncompressed].sort((a, b) => a.size - b.size).map((file) => ({
+      name: title(file.pathname),
+      run: async (report: (phase: string, percent: number) => void) => {
+        const done = files.find((f) => isProcessed(f.pathname) && title(f.pathname) === title(file.pathname));
+        let target = done?.pathname;
+        let saved = 0;
+        if (!target) {
+          report("Henter", 0);
+          const response = await fetch(`/lyd/fil?navn=${encodeURIComponent(file.pathname)}&hent=1`);
+          if (!response.ok) throw new Error("Kunne ikke hentes");
+          const source = await response.blob();
+          const result = await prepare(source, file.pathname.slice(4), (p) => report("Komprimerer", p));
+          if (!result.decoded) throw new Error("Kunne ikke afkodes");
+          await send(result.pathname, result.body, (p) => report("Uploader", p));
+          target = result.pathname;
+          saved = source.size - result.body.size;
+        }
+        // Positionen flyttes med til den nye fil. Spiller originalen, stoppes den, før den slettes.
+        const position = JSON.parse(readStore())[file.pathname];
+        if (file.pathname === current) forget(file.pathname);
+        await deleteAudio(file.pathname);
+        writeProgress(file.pathname, null);
+        if (position) writeProgress(target, position);
+        return saved;
+      },
+    }));
+    const failed = await runJobs(jobs, "komprimeret");
+    if (failed.some((f) => f.reason === FULL)) setError((e) => `${e} Slet en fil for at gøre plads, og prøv igen.`);
+  }
+
+  // Valget huskes på enheden.
+  function toggleCompress() {
+    localStorage.setItem(COMPRESS_KEY, compress ? "nej" : "ja");
+    window.dispatchEvent(new Event(STORAGE_KEY));
   }
 
   return (
@@ -352,13 +469,13 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
       <section>
         {/* Ligner en knap. Det native felt er skjult, men labelen åbner det og kan nås med tastaturet. */}
         <label className="file">
-          {uploading ? "Uploader …" : "Upload lydfiler"}
+          {busy ? `${busy.phase} …` : "Upload lydfiler"}
           <input
             type="file"
             accept="audio/*"
             multiple
             className="sr-only"
-            disabled={!!uploading}
+            disabled={!!busy}
             onChange={async (e) => {
               const input = e.currentTarget;
               await uploadFiles(input.files);
@@ -366,28 +483,33 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
             }}
           />
         </label>
-        {/* Altid i DOM'en, så skærmlæsere annoncerer, når en upload starter. Procenten læses fra progressbar'en. */}
+        <div className="chips">
+          <button type="button" aria-pressed={compress} disabled={!!busy} onClick={toggleCompress}>
+            Komprimér tale
+          </button>
+          {uncompressed.length > 0 && !busy && (
+            <button type="button" onClick={compressExisting}>
+              Komprimér {uncompressed.length} eksisterende
+            </button>
+          )}
+        </div>
+        {/* Altid i DOM'en, så skærmlæsere annoncerer, når arbejdet starter. Procenten læses fra progressbar'en. */}
         <p className="muted" role="status">
-          {uploading && (
+          {busy ? (
             <>
-              Uploader {uploading.count > 1 && `${uploading.index} af ${uploading.count}: `}
-              {uploading.name} … <span aria-hidden="true">{uploading.percent} %</span>
+              {busy.phase} {busy.count > 1 && `${busy.index} af ${busy.count}: `}
+              {busy.name} … <span aria-hidden="true">{busy.phase !== "Henter" && `${busy.percent} %`}</span>
               <br />
               Hold appen åben, til den er færdig.
             </>
+          ) : (
+            notice
           )}
         </p>
-        {uploading && (
-          <>
-            <div
-              className="progress"
-              role="progressbar"
-              aria-label="Upload"
-              aria-valuenow={uploading.percent}
-            >
-              <span style={{ width: `${uploading.percent}%` }} />
-            </div>
-          </>
+        {busy && (
+          <div className="progress" role="progressbar" aria-label={busy.phase} aria-valuenow={busy.percent}>
+            <span style={{ width: `${busy.percent}%` }} />
+          </div>
         )}
         {error && (
           <p className="error" role="alert">
