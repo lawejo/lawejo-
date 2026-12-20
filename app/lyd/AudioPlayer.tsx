@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { upload } from "@vercel/blob/client";
 import { ActionButton } from "@/components/ActionButton";
 import { deleteAllAudio, deleteAudio } from "./actions";
+import { STORAGE_LIMIT } from "./limit";
 
 type AudioFile = { pathname: string; size: number };
 type Progress = { position: number; duration: number; playedAt: number };
@@ -56,10 +57,10 @@ const fileSize = (bytes: number) =>
     : `${(bytes / MB).toLocaleString("da-DK", { maximumFractionDigits: bytes < 10 * MB ? 1 : 0 })} MB`;
 
 // Blob-fejl på engelsk bliver til en kort dansk årsag. Den mest almindelige er det fulde lager.
-const FULL = "Lageret er fuldt (1 GB på gratis-planen)";
+const FULL = "Ikke plads på lageret (højst 900 MB)";
 function reason(e: unknown) {
   const message = e instanceof Error ? e.message.replace(/^Vercel Blob: /, "") : "Ukendt fejl";
-  return /quota/i.test(message) ? FULL : message;
+  return /quota|ikke plads|exceed|too large/i.test(message) ? FULL : message;
 }
 
 // Én linje pr. årsag med antal filer, så 25 ens fejl ikke står 25 gange. Navne vises kun, når der er få.
@@ -267,10 +268,19 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
     setCurrent(null); // rydder også låseskærmen
   }
 
+  // Serveren afviser filer, der ikke kan være der, men uden en læsbar årsag. Derfor tjekkes pladsen også her.
+  const used = useRef(0);
+  async function sendIfRoom(pathname: string, body: Blob, onProgress: (percent: number) => void) {
+    if (used.current + body.size > STORAGE_LIMIT) throw new Error("Ikke plads");
+    await send(pathname, body, onProgress);
+    used.current += body.size;
+  }
+
   // Kører filerne én ad gangen med status, holder skærmen tændt og samler fejl og sparet plads til sidst.
   async function runJobs(jobs: Job[], verb: string, note = () => "") {
     setError("");
     setNotice("");
+    used.current = files.reduce((sum, f) => sum + f.size, 0);
     // iOS stopper arbejdet, hvis skærmen slukker. Hold den tændt, hvor det understøttes.
     const wakeLock = await navigator.wakeLock?.request("screen").catch(() => null);
     const failed: { name: string; reason: string }[] = [];
@@ -313,7 +323,7 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
           ? await prepare(file, file.name, (p) => report("Komprimerer", p))
           : { body: file, pathname: `lyd/${safeName(file.name)}`, decoded: true };
         if (!decoded) raw.push(title(pathname));
-        await send(pathname, body, (p) => report("Uploader", p));
+        await sendIfRoom(pathname, body, (p) => report("Uploader", p));
         return file.size - body.size;
       },
     }));
@@ -344,7 +354,7 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
           const source = await response.blob();
           const result = await prepare(source, file.pathname.slice(4), (p) => report("Komprimerer", p));
           if (!result.decoded) throw new Error("Kunne ikke afkodes");
-          await send(result.pathname, result.body, (p) => report("Uploader", p));
+          await sendIfRoom(result.pathname, result.body, (p) => report("Uploader", p));
           target = result.pathname;
           saved = source.size - result.body.size;
         }
@@ -352,6 +362,7 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
         const position = JSON.parse(readStore())[file.pathname];
         if (file.pathname === current) forget(file.pathname);
         await deleteAudio(file.pathname);
+        used.current -= file.size;
         writeProgress(file.pathname, null);
         if (position) writeProgress(target, position);
         return saved;
@@ -468,6 +479,9 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
       )}
 
       <section>
+        <p className="muted">
+          Brugt {fileSize(files.reduce((sum, f) => sum + f.size, 0))} af {fileSize(STORAGE_LIMIT)}
+        </p>
         {/* Ligner en knap. Det native felt er skjult, men labelen åbner det og kan nås med tastaturet. */}
         <label className="file">
           {busy ? `${busy.phase} …` : "Upload lydfiler"}
