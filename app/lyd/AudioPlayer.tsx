@@ -6,7 +6,7 @@ import { upload } from "@vercel/blob/client";
 import { ActionButton } from "@/components/ActionButton";
 import { deleteAudio } from "./actions";
 
-type AudioFile = { pathname: string; size: number; uploadedAt: number };
+type AudioFile = { pathname: string; size: number };
 type Progress = { position: number; duration: number; playedAt: number };
 
 const SPEEDS = [1, 1.25, 1.5, 1.75, 2];
@@ -83,10 +83,8 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
   const progress = useMemo(() => JSON.parse(stored) as Record<string, Progress>, [stored]);
   const rate = Number(useSyncExternalStore(subscribe, readSpeed, () => "1"));
 
-  // Senest afspillet øverst, derefter nyeste upload.
-  const sorted = [...files].sort(
-    (a, b) => (progress[b.pathname]?.playedAt ?? 0) - (progress[a.pathname]?.playedAt ?? 0) || b.uploadedAt - a.uploadedAt,
-  );
+  // Titelrækkefølge med tal sorteret som tal (kapitel 2 før 10). Det, man er i gang med, står i afspilleren.
+  const sorted = [...files].sort((a, b) => title(a.pathname).localeCompare(title(b.pathname), "da", { numeric: true }));
 
   function savePosition() {
     const audio = audioRef.current;
@@ -166,11 +164,8 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
 
   // Lydbøger ligger tit som én fil pr. kapitel, så den næste i titelrækkefølge startes af sig selv.
   function playNext() {
-    const byTitle = files
-      .map((f) => f.pathname)
-      .sort((a, b) => title(a).localeCompare(title(b), "da", { numeric: true }));
-    const next = byTitle[byTitle.indexOf(current!) + 1];
-    if (next) open(next);
+    const next = sorted[sorted.findIndex((f) => f.pathname === current) + 1];
+    if (next) open(next.pathname);
   }
 
   // Fortsæt 3 sekunder før, hvor man slap, medmindre filen er hørt færdig.
@@ -213,6 +208,7 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
     const chosen = Array.from(list ?? []);
     // iOS stopper uploaden, hvis skærmen slukker. Hold den tændt, hvor det understøttes.
     const wakeLock = await navigator.wakeLock?.request("screen").catch(() => null);
+    const failed: string[] = [];
     for (const [i, file] of chosen.entries()) {
       // # ? % og \ ødelægger Blob-URL'en, så de bliver til _ (vises som mellemrum). æøå og – bevares.
       const pathname = `lyd/${file.name.replace(/[#?%\\]/g, "_")}`;
@@ -223,20 +219,25 @@ export function AudioPlayer({ files }: { files: AudioFile[] }) {
       const report = (percent: number) =>
         setUploading({ name: title(pathname), percent, index: i + 1, count: chosen.length });
       report(0);
-      try {
-        // Filen går direkte fra browseren til Vercel Blob. Store filer sendes i dele, der prøves igen ved fejl.
-        await upload(pathname, file, {
-          access: "private",
-          handleUploadUrl: "/lyd/upload",
-          multipart: file.size > 100 * MB,
-          // .m4b (lydbøger) kendes ikke altid som lyd ud fra endelsen.
-          contentType: /\.m4b$/i.test(file.name) ? "audio/mp4" : undefined,
-          onUploadProgress: ({ percentage }) => report(Math.round(percentage)),
-        });
-      } catch {
-        setError(`${title(pathname)} kunne ikke uploades. Prøv igen.`);
+      // Ved mange filer i træk fejler en enkelt af og til, så hver fil prøves to gange.
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          // Filen går direkte fra browseren til Vercel Blob. Store filer sendes i dele, der prøves igen ved fejl.
+          await upload(pathname, file, {
+            access: "private",
+            handleUploadUrl: "/lyd/upload",
+            multipart: file.size > 100 * MB,
+            // .m4b (lydbøger) kendes ikke altid som lyd ud fra endelsen.
+            contentType: /\.m4b$/i.test(file.name) ? "audio/mp4" : undefined,
+            onUploadProgress: ({ percentage }) => report(Math.round(percentage)),
+          });
+          break;
+        } catch (e) {
+          if (attempt === 2) failed.push(`${title(pathname)} (${e instanceof Error ? e.message : "ukendt fejl"})`);
+        }
       }
     }
+    if (failed.length) setError(`Kunne ikke uploades: ${failed.join(", ")}. Prøv igen.`);
     wakeLock?.release();
     setUploading(null);
     router.refresh();

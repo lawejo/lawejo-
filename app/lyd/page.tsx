@@ -18,6 +18,6 @@ async function Library() {
   await connection();
   // Ét kald giver op til 1.000 filer, hvilket er rigeligt her.
   const { blobs } = await list({ prefix: "lyd/" });
-  const files = blobs.map(({ pathname, size, uploadedAt }) => ({ pathname, size, uploadedAt: uploadedAt.getTime() }));
+  const files = blobs.map(({ pathname, size }) => ({ pathname, size }));
   return <AudioPlayer files={files} />;
 }
