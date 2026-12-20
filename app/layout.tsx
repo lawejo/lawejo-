@@ -20,7 +20,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `if(document.cookie.includes("theme=violet"))document.documentElement.dataset.theme="violet"`,
+            __html: `if(document.cookie.includes("theme=violet")){document.documentElement.dataset.theme="violet";document.querySelector('meta[name="theme-color"]')?.setAttribute("content","#6d28d9")}`,
           }}
         />
       </head>

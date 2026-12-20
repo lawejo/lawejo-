@@ -103,6 +103,13 @@ h2 {
   color: var(--moon);
 }
 
+/* Større trykflade uden at ændre layoutet. */
+.site-header a,
+.site-header .theme-toggle {
+  padding: 11px 0;
+  margin: -11px 0;
+}
+
 .site-header a::before {
   content: "☾ ";
 }
@@ -244,7 +251,7 @@ textarea {
   color-scheme: dark; /* lyse ikoner og datovælger på mørk baggrund */
   color: var(--text);
   background: rgba(5, 7, 15, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.4); /* felter skal kunne ses (≥ 3:1) */
+  border: 1px solid rgba(255, 255, 255, 0.5); /* felter skal kunne ses (≥ 3:1) */
   border-radius: 10px;
   padding: 10px;
   width: 100%;
@@ -320,30 +327,36 @@ button {
   background: var(--surface);
 }
 
-.tabs a[aria-current="page"] {
-  border-color: var(--moon);
-  color: var(--moon);
-}
-
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   margin: 10px 0;
 }
 
-.chips a {
+/* Filtre (links) og til/fra-valg (knapper) ser ens ud. 44 px høje, så de er lette at ramme. */
+.chips :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
   font-size: 0.85rem;
-  padding: 4px 12px;
+  font-weight: 400;
   border: 1px solid var(--border);
   border-radius: 999px;
-  text-decoration: none;
   background: var(--surface);
+  color: var(--muted);
+  text-decoration: none;
 }
 
-.chips a[aria-current="page"] {
+/* Valgt fane eller chip: farvet baggrund og fed tekst, så det også ses i violet. */
+.tabs a[aria-current="page"],
+.chips a[aria-current="page"],
+.chips button[aria-pressed="true"] {
   border-color: var(--moon);
   color: var(--moon);
+  background: color-mix(in srgb, var(--moon) 16%, transparent);
+  font-weight: 600;
 }
 
 .hero {
@@ -362,6 +375,7 @@ button {
 .today-line {
   color: var(--moon);
   font-size: 0.9rem;
+  font-weight: 600;
 }
 
 .week.past {
@@ -385,21 +399,6 @@ button.saved {
   margin: 0;
   color: var(--skipped);
   font-size: 0.9rem;
-}
-
-.chips button {
-  font-size: 0.85rem;
-  font-weight: 400;
-  padding: 4px 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
-}
-
-.chips button[aria-pressed="true"] {
-  border-color: var(--moon);
-  color: var(--moon);
 }
 
 .filters .eyebrow {
@@ -485,6 +484,10 @@ button.saved {
   flex: 1;
 }
 
+.check-buttons .secondary {
+  min-width: 48px;
+}
+
 button.secondary {
   background: var(--surface);
   color: var(--muted);
@@ -566,13 +569,18 @@ button.failed {
   order: 1;
 }
 
+/* Små tekstknapper og -foldere får en trykflade på ca. 44 px. */
 button.link {
   grid-column: auto;
-  padding: 0;
+  padding: 11px 0;
   background: none;
   color: var(--muted);
   font-weight: 400;
   text-decoration: underline;
+}
+
+summary.muted {
+  padding-block: 11px;
 }
 
 .legend {
@@ -652,7 +660,7 @@ button.link {
   --surface: rgba(30, 28, 38, 0.6);
   --border: rgba(233, 213, 255, 0.18);
   --text: #ffffff;
-  --muted: #e2d8f3;
+  --muted: #d0c4e8; /* tydeligt svagere end teksten, men stadig AA på den lilla top */
   --moon: #e9d5ff;
   --radius: 24px;
 }

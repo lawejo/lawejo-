@@ -6,10 +6,12 @@ export default function LoginPage() {
   return (
     <>
       <h1>Log ind</h1>
-      <PasskeyButton action={login} label="Log ind med passkey" redirectTo="/" />
-      <p className="muted">
-        Ny enhed eller ny passkey? <Link href="/login/registrer">Opret passkey</Link>
-      </p>
+      <section className="card">
+        <PasskeyButton action={login} label="Log ind med passkey" redirectTo="/" />
+        <p className="muted">
+          Ny enhed eller ny passkey? <Link href="/login/registrer">Opret passkey</Link>
+        </p>
+      </section>
     </>
   );
 }
