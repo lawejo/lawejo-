@@ -796,3 +796,42 @@ label.file:focus-within {
   outline: 2px solid var(--moon);
   outline-offset: 2px;
 }
+
+/* Lyd: titel og status er én stor trykflade, der afspiller filen. Slet ligger til højre. */
+.audio-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  padding-block: 4px;
+}
+
+button.audio-open {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  padding: 8px 0;
+  background: none;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere; /* lange filnavne uden mellemrum */
+}
+
+.audio-item .check-buttons {
+  flex-basis: 100%;
+  margin: 0 0 10px;
+}
+
+button.danger {
+  background: var(--skipped);
+  color: var(--sky-mid);
+}
+
+.player-times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -6px; /* tæt under skyderen */
+}
